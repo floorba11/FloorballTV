@@ -90,7 +90,7 @@ try:
     note("spiele", json.dumps(games)[:4000])
     key("DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT"); shot("3-rechts")
     # Ohne Anmeldung muss die Webseite mit Hinweis erscheinen
-    key("DPAD_CENTER"); time.sleep(3); shot("4-start"); time.sleep(14); shot("5-anmelden")
+    key("DPAD_CENTER"); time.sleep(3); shot("4-start"); time.sleep(14)
     info("Spielseite", "document.documentElement.lang + ' ' + location.href + ' ' + [...document.querySelectorAll('button')]"
                        ".map(b=>b.textContent.trim()).filter(Boolean).join(' | ')")
     key("BACK"); time.sleep(2); shot("6-zurueck")
