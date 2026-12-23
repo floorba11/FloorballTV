@@ -1,6 +1,7 @@
 """Startet die App im Emulator, steuert sie wie mit der Fernbedienung und speichert Bilder in out/."""
-import json, os, re, subprocess, time, urllib.request
+import base64, io, json, os, re, subprocess, time, urllib.request
 import websocket
+from PIL import Image
 
 PKG = "ch.floorba11.unihockeytv"
 os.makedirs("out", exist_ok=True)
@@ -15,7 +16,17 @@ def sh(cmd):
 
 
 def shot(name):
-    open(f"out/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
+    """Verkleinertes Bild, auch im Protokoll (Zeile BILD), damit man es ohne Download ansehen kann."""
+    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
+    img.save(f"out/{name}.png")
+    img.thumbnail((960, 960))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=55)
+    print(f"BILD {name} {base64.b64encode(buf.getvalue()).decode()}", flush=True)
+
+
+def note(name, text):
+    print(f"TEXT {name} {json.dumps(str(text))}", flush=True)
 
 
 def js(code, url_part=""):
@@ -56,12 +67,12 @@ sh("settings put system accelerometer_rotation 0")
 adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
 try:
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12); shot("1-start")
-    sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(25); shot("2-seite")
-    open("out/fiber.json", "w").write(str(js(EXPLORE)))
+    sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(30); shot("2-seite")
+    note("fiber", js(EXPLORE))
     print(js("""(function(){var e=[...document.querySelectorAll('[style*="livestreams/"]')][0];
       if(!e)return 'kein Bild'; e.click(); return 'geklickt'})()"""))
     time.sleep(12); shot("3-nach-klick")
     print(js("location.href"))
-    open("out/spiel.html", "w").write(str(js("document.body.outerHTML.replace(/<script[\\s\\S]*?<\\/script>/g,'')")))
+    note("spiel", js("document.body.outerHTML.replace(/<script[\\s\\S]*?<\\/script>/g,'')"))
 finally:
-    open("out/logcat.txt", "wb").write(adb("logcat", "-d", "-t", "3000"))
+    note("logcat", sh("logcat -d -t 4000 | grep -iE 'unihockeytv|chromium|AndroidRuntime|webview|ANR' | tail -60"))
