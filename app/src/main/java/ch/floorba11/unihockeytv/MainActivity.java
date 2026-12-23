@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.rgb(8, 22, 38));
 
         LinearLayout tiles = row();
-        View first = tile("Swiss Unihockey", 28, 340, 190, v -> open("https://unihockey.swiss"));
+        View first = tile("Swiss Unihockey", 28, 340, 190, v -> open("https://myapp.swissunihockey.ch/home"));
         tiles.addView(first);
         tiles.addView(tile("IFF Floorball", 28, 340, 190, v -> open("https://app.floorball.sport")));
         root.addView(tiles);
