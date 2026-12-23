@@ -9,10 +9,16 @@ const AHEAD = 30, TABS = 4, KEEP_DAYS = 365;
 /** «IFF Men's U19 WFC 2027» wird zu «U19-WM Männer 2027»; unbekannte Namen bleiben, wie sie sind. */
 function german(name) {
   const m = name.match(/^(?:IFF )?(Women|Men)['’]s (U19 )?(WFCQ|WFC)\b\s*(.*)$/i);
-  if (!m) return name.replace(/^IFF /, '').trim();
+  if (!m) return name.replace(/^IFF /, '').replace(/ vs?\.? /, ' – ').replace(/\bWomen\b/, 'Frauen').replace(/\bMen\b/, 'Männer').trim();
   const year = (m[4].match(/20\d\d/) || [''])[0], rest = m[4].replace(year, '').replace(/\s+/g, ' ').trim();
   return [(m[2] ? 'U19-' : '') + (m[3].toUpperCase() === 'WFCQ' ? 'WM-Quali' : 'WM'),
     /^w/i.test(m[1]) ? 'Frauen' : 'Männer', year, rest.replace('AOFC', 'Asien')].filter(Boolean).join(' ');
+}
+
+/** Die Seite speichert Mitternacht unserer Zeit in UTC, also den Vortag um 22 oder 23 Uhr. */
+function day(time) {
+  const d = new Date(time);
+  return isNaN(d) ? '' : d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' });
 }
 
 /** Name und Daten aus den Angaben, die die Turnierseite selbst laedt; null, wenn es die Nummer nicht gibt. */
@@ -25,7 +31,7 @@ async function lookup(page, id) {
     if (!r) continue;
     const h = await r.json().catch(() => null);
     if (!h || h.LeagueOrganizerID !== id || !h.Name) return null;
-    return { nummer: id, name: h.Name.trim(), von: String(h.StartDate).slice(0, 10), bis: String(h.EndDate).slice(0, 10) };
+    return { nummer: id, name: h.Name.trim(), von: day(h.StartDate), bis: day(h.EndDate) };
   }
   return undefined; // keine Antwort
 }
