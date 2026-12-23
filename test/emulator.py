@@ -49,6 +49,13 @@ def js(code, url_part=""):
             return r["result"].get("value", r)
 
 
+def info(name, code):
+    try:
+        print("INFO:", name, js(code), flush=True)
+    except (IndexError, StopIteration, OSError) as e:
+        print("INFO:", name, "keine Webseite offen", type(e).__name__, flush=True)
+
+
 def key(*names, wait=1):
     for n in names:
         sh("input keyevent KEYCODE_" + n)
@@ -71,14 +78,11 @@ server = subprocess.Popen(["python3", "test/server.py"],
 try:
     # Startbildschirm mit echten Spielen
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4); shot("1-laden")
-    time.sleep(22)
-    print("INFO: Feed", js("""(()=>{const e=document.querySelector('[aria-label="Livestream"]');
-        const k=x=>x?Object.keys(x).join():'-';
-        return JSON.stringify({url:location.href,sicht:document.visibilityState,groesse:[innerWidth,innerHeight],
-        titel:document.title,karte:!!e,k:k(e),main:document.querySelectorAll('main *').length,text:document.body.innerText.slice(0,200)})})()"""))
-    print("INFO: Knoepfe", js("[...document.querySelectorAll('button,[role=button]')].map(b=>b.textContent.trim()).filter(t=>t&&t.length<40).join(' | ')"))
-    print("INFO: Skript", str(js(open("app/src/main/assets/spiele.js").read()))[:600], flush=True)
-    time.sleep(26); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
+    for _ in range(6):
+        time.sleep(5)
+        info("Knoepfe", "[...document.querySelectorAll('button,[role=button]')].map(b=>b.textContent.trim())"
+                        ".filter(t=>t&&t.length<40).join(' | ') + ' nachgeladen: ' + window.__tvMehr")
+    time.sleep(15); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
     games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
             sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
     check("Spiele gefunden", len(games) > 0, len(games))
@@ -86,8 +90,8 @@ try:
     key("DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT"); shot("3-rechts")
     # Ohne Anmeldung muss die Webseite mit Hinweis erscheinen
     key("DPAD_CENTER"); time.sleep(3); shot("4-start"); time.sleep(14); shot("5-anmelden")
-    print("INFO: Sprache", js("document.documentElement.lang") if games else "",
-          games and js("[...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(Boolean).join(' | ')"))
+    info("Spielseite", "document.documentElement.lang + ' ' + location.href + ' ' + [...document.querySelectorAll('button')]"
+                       ".map(b=>b.textContent.trim()).filter(Boolean).join(' | ')")
     key("BACK"); time.sleep(2); shot("6-zurueck")
     # Nachgebaute Spielseite: Vorschaubild anklicken, Video im Vollbild, Fernbedienung
     sh(f"am start -n {PKG}/.WebActivity --es url http://localhost:8000/spiel.html --ez video true")
