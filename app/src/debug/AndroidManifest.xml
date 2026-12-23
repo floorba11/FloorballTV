@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur fuer den Emulator-Test: Testseite direkt oeffnen. Nicht in der veroeffentlichten App. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:usesCleartextTraffic="true">
+        <activity android:name=".WebActivity" android:exported="true" tools:replace="android:exported" />
+    </application>
+</manifest>

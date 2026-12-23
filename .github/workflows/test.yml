@@ -20,6 +20,9 @@ jobs:
         with: { gradle-version: "8.7" }
       - run: GITHUB_RUN_NUMBER=90000 gradle assembleDebug # hohe Version, damit kein Selbst-Update dazwischenkommt
       - run: pip install websocket-client pillow
+      - run: |
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -movflags +faststart test/video.mp4
       - name: KVM freigeben
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

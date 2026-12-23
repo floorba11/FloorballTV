@@ -10,6 +10,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Gravity;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -20,9 +21,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
-/** Webseite im Vollbild; das Steuerkreuz bewegt einen Mauszeiger, OK klickt. */
+/**
+ * Webseite im Vollbild; das Steuerkreuz bewegt einen Mauszeiger, OK klickt.
+ * Mit dem Extra "video" startet sie das Video der Seite: OK haelt an, links/rechts spult.
+ * Klappt das nicht, bleibt die normale Webseite mit Mauszeiger.
+ */
 public class WebActivity extends Activity {
     private FrameLayout root;
     private WebView web;
@@ -30,6 +36,14 @@ public class WebActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private float x, y;
+    private static final int OFF = 0, STARTING = 1, PLAYING = 2;
+    private static final int MAX_POLLS = 30;
+    private int mode = OFF;
+    private int polls, loginSeen;
+    private String playerScript;
+    private TextView cover, osd;
+    private final Runnable poll = this::pollPlayer;
+    private final Runnable hideOsd = () -> osd.setVisibility(View.GONE);
     private final Runnable hideCursor = () -> cursor.setVisibility(View.INVISIBLE);
 
     @Override
@@ -49,6 +63,13 @@ public class WebActivity extends Activity {
         dot.setStroke(dp(2), Color.WHITE);
         cursor.setBackground(dot);
         root.addView(cursor, new FrameLayout.LayoutParams(dp(20), dp(20)));
+        cover = label(20, Color.BLACK, match());
+        cover.setText("Video wird gestartet …");
+        FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        op.bottomMargin = dp(36);
+        osd = label(20, Color.argb(200, 8, 22, 38), op);
+        osd.setPadding(dp(20), dp(10), dp(20), dp(10));
         setContentView(root);
 
         WebSettings s = web.getSettings();
@@ -101,11 +122,118 @@ public class WebActivity extends Activity {
 
         root.post(() -> { x = root.getWidth() / 2f; y = root.getHeight() / 2f; placeCursor(); });
         web.loadUrl(getIntent().getStringExtra("url"));
+        if (getIntent().getBooleanExtra("video", false)) {
+            playerScript = Assets.read(this, "player.js");
+            mode = STARTING;
+            cover.setVisibility(View.VISIBLE);
+            root.postDelayed(poll, 1500);
+        }
+    }
+
+    private void pollPlayer() {
+        web.evaluateJavascript(playerScript, value -> {
+            if (mode == OFF || isDestroyed()) return;
+            if ("\"video\"".equals(value)) {
+                if (mode == STARTING) {
+                    mode = PLAYING;
+                    cover.setVisibility(View.GONE);
+                    showOsd("OK: Pause   ◀ ▶: 10 Sekunden   ▲: Webseite   Zurück: Übersicht", 6000);
+                }
+            } else if (mode == STARTING) {
+                // Der Dialog kann kurz erscheinen, bevor die Anmeldung geladen ist.
+                loginSeen = "\"login\"".equals(value) ? loginSeen + 1 : 0;
+                if (loginSeen >= 4) {
+                    showWebsite("Bitte einmal anmelden. Danach das Spiel nochmals auswählen.");
+                    return;
+                }
+                if (++polls >= MAX_POLLS) {
+                    showWebsite("Video nicht gefunden. Bitte auf der Webseite starten.");
+                    return;
+                }
+            }
+            // Weiter pruefen: Der Player kann sein Video-Element austauschen.
+            root.postDelayed(poll, mode == PLAYING ? 3000 : 1000);
+        });
+    }
+
+    /** Zurueck zur normalen Bedienung mit Mauszeiger. */
+    private void showWebsite(String hint) {
+        mode = OFF;
+        root.removeCallbacks(poll);
+        cover.setVisibility(View.GONE);
+        web.evaluateJavascript("document.documentElement.removeAttribute('data-tv')", null);
+        placeCursor();
+        showOsd(hint, 8000);
+    }
+
+    private void videoKey(KeyEvent e) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                if (e.getRepeatCount() == 0) video("v.paused ? v.play() : v.pause();");
+                break;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                seek(e.getRepeatCount() > 5 ? -60 : -10);
+                break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                seek(e.getRepeatCount() > 5 ? 60 : 10);
+                break;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                showWebsite("Webseite mit Mauszeiger");
+                break;
+            default:
+        }
+    }
+
+    private void seek(int seconds) {
+        video("var s = v.seekable; if (s.length) v.currentTime = Math.max(s.start(0),"
+                + "Math.min(s.end(s.length - 1) - 1, v.currentTime + (" + seconds + ")));");
+    }
+
+    /** Fuehrt einen Befehl auf dem Video aus und zeigt danach Zustand und Zeit. */
+    private void video(String command) {
+        web.evaluateJavascript("(function(){var v = document.querySelector('[data-tv-video]'); if (!v) return '';"
+                + command
+                + "function t(x){x = Math.floor(x); var h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s = x % 60;"
+                + "return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;}"
+                + "return (v.paused ? 'Pause' : 'Läuft') + '   ' + t(v.currentTime)"
+                + "+ (isFinite(v.duration) ? ' / ' + t(v.duration) : '');})()", value -> {
+            if (mode == PLAYING && value != null && value.length() > 2) {
+                showOsd(value.substring(1, value.length() - 1), 2500);
+            }
+        });
+    }
+
+    private void showOsd(String text, long ms) {
+        osd.setText(text);
+        osd.setVisibility(View.VISIBLE);
+        osd.removeCallbacks(hideOsd);
+        osd.postDelayed(hideOsd, ms);
+    }
+
+    private TextView label(int sp, int background, FrameLayout.LayoutParams p) {
+        TextView t = new TextView(this);
+        t.setTextSize(sp);
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(background);
+        t.setVisibility(View.GONE);
+        root.addView(t, p);
+        return t;
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (mode != OFF && e.getKeyCode() != KeyEvent.KEYCODE_BACK
+                && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN
+                && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_MUTE) {
+            if (down && mode == PLAYING) videoKey(e);
+            return true;
+        }
         float step = dp(Math.min(8 + e.getRepeatCount() * 2, 32));
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:  if (down) move(-step, 0); return true;
@@ -180,7 +308,8 @@ public class WebActivity extends Activity {
     }
 
     private void back() {
-        if (fullscreen != null) leaveFullscreen();
+        if (mode != OFF) finish();
+        else if (fullscreen != null) leaveFullscreen();
         else if (web.canGoBack()) web.goBack();
         else finish();
     }
@@ -210,7 +339,10 @@ public class WebActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mode = OFF;
         cursor.removeCallbacks(hideCursor);
+        osd.removeCallbacks(hideOsd);
+        root.removeCallbacks(poll);
         root.removeView(web);
         web.destroy();
         super.onDestroy();

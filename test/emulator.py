@@ -1,5 +1,5 @@
 """Startet die App im Emulator, steuert sie wie mit der Fernbedienung und speichert Bilder in out/."""
-import base64, io, json, os, re, subprocess, time, urllib.request
+import base64, io, json, os, re, subprocess, sys, time, urllib.request
 import websocket
 from PIL import Image
 
@@ -46,34 +46,55 @@ def js(code, url_part=""):
             return r["result"].get("value", r)
 
 
-EXPLORE = r"""
-(function(){
-  function safe(o,d){ if(o===null||typeof o!=='object')return typeof o==='function'?'fn':o;
-    if(o.$$typeof||o instanceof Node)return 'react'; if(d>4)return '...';
-    if(Array.isArray(o))return o.slice(0,3).map(x=>safe(x,d+1));
-    var r={};Object.keys(o).slice(0,80).forEach(k=>r[k]=safe(o[k],d+1));return r;}
-  var out=[];
-  document.querySelectorAll('[aria-label="Livestream"]').forEach(function(s){
-    var k=Object.keys(s).find(k=>k.startsWith('__reactFiber$')); if(!k){out.push('kein fiber');return;}
-    var f=s[k],l=[];for(var i=0;f&&i<14;i++,f=f.return){var p=f.memoizedProps||{};
-      l.push({t:typeof f.type==='string'?f.type:(f.type&&f.type.name)||'?',p:out.length<1?safe(p,0):Object.keys(p)});}
-    out.push(l);});
-  return JSON.stringify({ua:navigator.userAgent,url:location.href,lang:document.documentElement.lang,out:out.slice(0,2)});
-})()
-"""
+def key(*names, wait=1):
+    for n in names:
+        sh("input keyevent KEYCODE_" + n)
+        time.sleep(wait)
 
+
+def check(name, ok, info=""):
+    print(f"PRUEF {'ok ' if ok else 'FEHLT'} {name} {info}", flush=True)
+    failed.append(name) if not ok else None
+
+
+failed = []
 sh("wm size 1920x1080"); sh("wm density 320")
 sh("settings put system accelerometer_rotation 0")
 adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+sh(f"cmd locale set-app-locales {PKG} --locales de-CH")
+adb("reverse", "tcp:8000", "tcp:8000")
+server = subprocess.Popen(["python3", "test/server.py"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12); shot("1-start")
-    sh("input keyevent KEYCODE_DPAD_UP"); time.sleep(1); sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(30); shot("2-seite")
-    note("fiber", js(EXPLORE))
-    print(js("""(function(){var e=[...document.querySelectorAll('[style*="livestreams/"]')][0];
-      if(!e)return 'kein Bild'; e.click(); return 'geklickt'})()"""))
-    time.sleep(12); shot("3-nach-klick")
-    print(js("location.href"))
-    note("spiel", js("document.body.outerHTML.replace(/<script[\\s\\S]*?<\\/script>/g,'')"))
+    # Startbildschirm mit echten Spielen
+    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4); shot("1-laden")
+    time.sleep(36); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
+    games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
+            sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
+    check("Spiele gefunden", len(games) > 0, len(games))
+    note("spiele", json.dumps(games)[:4000])
+    key("DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT"); shot("3-rechts")
+    # Ohne Anmeldung muss die Webseite mit Hinweis erscheinen
+    key("DPAD_CENTER"); time.sleep(3); shot("4-start"); time.sleep(14); shot("5-anmelden")
+    print("INFO: Sprache", js("document.documentElement.lang"),
+          js("[...document.querySelectorAll('button')].map(b=>b.textContent.trim()).filter(Boolean).join(' | ')"))
+    key("BACK"); time.sleep(2); shot("6-zurueck")
+    # Nachgebaute Spielseite: Vorschaubild anklicken, Video im Vollbild, Fernbedienung
+    sh(f"am start -n {PKG}/.WebActivity --es url http://localhost:8000/spiel.html --ez video true")
+    time.sleep(10); shot("7-video")
+    state = "(()=>{const v=document.querySelector('video');if(!v)return null;const r=v.getBoundingClientRect();" \
+            "return [v.paused,Math.round(v.currentTime),r.width==innerWidth&&r.height==innerHeight&&r.x==0&&r.y==0]})()"
+    a = js(state, "spiel.html"); check("Video laeuft im Vollbild", a and not a[0] and a[2], a)
+    key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK haelt an", a and a[0], a); shot("8-pause")
+    key("DPAD_RIGHT", "DPAD_RIGHT"); b = js(state, "spiel.html")
+    check("Rechts spult vor", b and a and 18 <= b[1] - a[1] <= 22, b)
+    key("DPAD_LEFT"); c = js(state, "spiel.html"); check("Links spult zurueck", c and b and c[1] < b[1], c)
+    key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK spielt weiter", a and not a[0], a)
+    key("DPAD_UP"); time.sleep(1); shot("9-webseite")
+    check("Webseite wieder normal", js("!document.documentElement.hasAttribute('data-tv')", "spiel.html"))
 finally:
-    log = adb("logcat", "-d", "-t", "5000").decode(errors="replace").splitlines()
-    note("logcat", "\n".join(l for l in log if re.search("unihockeytv|chromium|AndroidRuntime|WebView", l, re.I))[-9000:])
+    server.terminate()
+    log = adb("logcat", "-d", "-t", "8000").decode(errors="replace").splitlines()
+    note("logcat", "\n".join(l for l in log if re.search("UnihockeyTV|chromium|AndroidRuntime", l))[-9000:])
+if failed:
+    sys.exit("Fehlgeschlagen: " + ", ".join(failed))

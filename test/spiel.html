@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nachbau einer Spielseite fuer den Emulator-Test -->
+<body style="margin:0;background:#eee"><menu style="position:fixed;top:0;z-index:20;height:56px;width:100%;margin:0;background:#c00">Menu</menu>
+<main style="padding:80px 20px"><p>Teams und Resultat</p>
+<div style="transform:translateY(5px);overflow:hidden;width:500px;height:280px;position:relative;z-index:1;border-radius:12px">
+<div id="bild" style="height:280px;background-image:url('/vindral/livestreams/1/media/thumbnails/x.jpg');background-color:#295"></div></div>
+<p style="height:2000px">Kommentare</p></main>
+<script>
+bild.onclick = () => setTimeout(() => {
+  bild.outerHTML = '<div style="filter:brightness(1);height:280px"><video src="video.mp4" style="width:100%;height:100%"></video><button style="position:absolute;top:0">Qualität</button></div>';
+}, 1500);
+</script>
