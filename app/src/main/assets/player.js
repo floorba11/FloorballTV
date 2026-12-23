@@ -20,7 +20,13 @@
     return out;
   }
 
-  var all = find(document, []);
+  // Die Seite enthaelt den Player zweimal (Handy- und Desktop-Ansicht), einer davon ist unsichtbar und laeuft trotzdem.
+  // Werbevideos haben kein Vorschaubild.
+  var all = find(document, []).filter(function (e) {
+    var hidden = e.localName === 'video' && !visible(e) && !document.fullscreenElement && !document.documentElement.hasAttribute('data-tv');
+    if (hidden && e !== tv.bild) { e.muted = true; if (!e.paused) e.pause(); }
+    return !hidden && (e.localName === 'canvas' || e.getRootNode() !== document || e.poster);
+  });
   var running = all.filter(function (e) {
     return e.localName === 'canvas' ? visible(e) : !e.paused && e.readyState >= 2;
   }).sort(function (a, b) { return (ours(b) - ours(a)) || area(b) - area(a); });

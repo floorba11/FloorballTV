@@ -28,6 +28,9 @@
         <activity android:name=".WebActivity" android:exported="false"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity android:name=".VideoActivity" android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <receiver android:name=".AdminReceiver" android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN">

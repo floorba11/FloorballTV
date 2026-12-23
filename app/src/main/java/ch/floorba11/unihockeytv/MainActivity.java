@@ -54,8 +54,9 @@ public class MainActivity extends Activity implements Feed.Listener {
         dpm = getSystemService(DevicePolicyManager.class);
         admin = new ComponentName(this, AdminReceiver.class);
         library = new Library(getPreferences(MODE_PRIVATE));
-        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, WebActivity.class)
-                .putExtra("url", i.url()).putExtra("video", i.marker()).putExtra("title", i.title())));
+        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, VideoActivity.class)
+                .putExtra("url", i.url()).putExtra("medium", i.json.optInt("medium")).putExtra("image", i.image)
+                .putExtra("video", i.marker()).putExtra("title", i.title())));
         FrameLayout holder = new FrameLayout(this);
         holder.addView(home);
         setContentView(holder);

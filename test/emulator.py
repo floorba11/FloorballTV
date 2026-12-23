@@ -119,7 +119,7 @@ try:
     time.sleep(2); shot("7-suche")
     key("BACK", "DPAD_RIGHT", wait=2); shot("8-mehr")
     # Highlight oeffnen; ohne Anmeldung muss die Webseite mit Hinweis erscheinen
-    key("BACK", "DPAD_DOWN", "DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(14)
+    key("BACK", "DPAD_DOWN", "DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(22)
     info("Highlightseite", "location.pathname")
     key("BACK", wait=3); shot("9-zurueck")
     # Nachgebaute Spielseite: startet selbst (stumm), dann Vollbild der Webseite, Fernbedienung
@@ -132,10 +132,40 @@ try:
         sh(f"am start -n {PKG}/.WebActivity --es url 'http://localhost:8000/{url}' --es video {marker} --es title Test")
         time.sleep(10)
 
-    state = "(()=>{const v=document.querySelector('video');if(!v)return null;" \
-            "return [v.paused,Math.round(v.currentTime),!!document.fullscreenElement,v.muted,window.falsch||0,document.querySelectorAll('video').length]})()"
+    # Eigener Player: Adresse aus der Spielseite, dann MP4, HLS und laufender Livestream
+    def stand():
+        """Letzte Zeitanzeige des Players: Zustand und Sekunden."""
+        m = re.findall(r"Stand: (\S+)(?:\s+(\d+):(\d\d) /)?", adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace"))
+        return (m[-1][0], int(m[-1][1] or 0) * 60 + int(m[-1][2] or 0)) if m else None
+
+    def native(source, medium, wait=9):
+        adb("logcat", "-c")
+        sh(f"am start -n {PKG}/.VideoActivity --es url 'http://localhost:8000/spiel.html?daten={source}' --ei medium {medium}"
+           " --es video thumbnailforvideoid_1.jpg --es title 'Heim – Gast'".replace(" – ", "-"))
+        time.sleep(wait)
+        log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
+        print("INFO:", source, [l.split("UnihockeyTV: ")[-1] for l in log.splitlines() if "UnihockeyTV" in l][-5:], flush=True)
+        return "Erstes Bild" in log
+
+    ok = native("video.mp4", 7); shot("20-player"); b = bright()
+    check("Eigener Player zeigt das Video", ok and b > 0.5, b)
+    key("DPAD_CENTER", wait=2); a = stand(); check("Player: OK haelt an", a and a[0] == "Pause", a); shot("21-player-pause")
+    key("DPAD_RIGHT", "DPAD_RIGHT", wait=2); c = stand(); check("Player: rechts spult vor", a and c and c[1] - a[1] == 20, c)
+    key("DPAD_LEFT", wait=2); d = stand(); check("Player: links spult zurueck", d and c[1] - d[1] == 10, d)
+    key("DPAD_CENTER", wait=2); a = stand(); check("Player: OK spielt weiter", a and a[0] == "Läuft", a)
+    key("BACK", wait=2)
+    ok = native("hls/video.m3u8", 7); b = bright(); check("Eigener Player mit HLS", ok and b > 0.5, b)
+    key("BACK", wait=2)
+    ok = native("hls/video.m3u8", 0); b = bright(); shot("22-player-live"); check("Eigener Player mit Livestream", ok and b > 0.5, b)
+    key("BACK", wait=2)
+    native("gibtesnicht.mp4", 7, 16); b = bright(); shot("23-rueckfall")
+    check("Defekte Adresse: Webseite uebernimmt im Vollbild", js("!!document.fullscreenElement", "spiel.html") and b > 0.5, b)
+    key("BACK", wait=2)
+    state = "(()=>{const v=document.querySelector('#oben video');if(!v)return null;" \
+            "return [v.paused,Math.round(v.currentTime),!!document.fullscreenElement,v.muted,window.falsch||0,[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.muted).length]})()"
     play("spiel.html", "thumbnailforvideoid_1.jpg"); shot("10-video")
     a = js(state, "spiel.html"); check("Video laeuft im Vollbild mit Ton", a and a[0] is False and a[2:] == [True, False, 0, 1], a)
+    check("Nur ein Video laeuft mit Ton und es ist das richtige", js("document.fullscreenElement.querySelector('video.spiel') !== null", "spiel.html"))
     b = bright(); check("Bild sichtbar", b > 0.5, b)
     key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK haelt an", a and a[0], a); shot("11-pause")
     key("DPAD_RIGHT", "DPAD_RIGHT"); b = js(state, "spiel.html")

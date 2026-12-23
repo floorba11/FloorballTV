@@ -28,3 +28,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+dependencies {
+    // Video-Player von Google (ExoPlayer): MP4 und HLS
+    implementation "androidx.media3:media3-exoplayer:1.4.1"
+    implementation "androidx.media3:media3-exoplayer-hls:1.4.1"
+}
