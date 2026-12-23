@@ -41,5 +41,5 @@
     });
     if (more) { window.__tvMehr = clicks + 1; window.__tvAnzahl = order.length; more.click(); }
   }
-  return JSON.stringify({ spiele: list, alle: order.length });
+  return JSON.stringify({ spiele: list, alle: order.length, bilder: list.filter(function (g) { return g.bild; }).length });
 })();

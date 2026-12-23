@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 final class GameFeed {
     static final String SITE = "https://myapp.swissunihockey.ch";
     private static final long POLL_MS = 1500;
-    private static final int MAX_POLLS = 24;
+    private static final int MAX_POLLS = 40;
 
     private final Activity activity;
     private final FrameLayout holder;
@@ -87,8 +87,9 @@ final class GameFeed {
             Object text = new JSONTokener(value).nextValue();
             if (!(text instanceof String)) return;
             JSONObject o = new JSONObject((String) text);
-            int all = o.optInt("alle");
-            if (all == 0) return;
+            if (o.optInt("alle") == 0) return;
+            // Vorschaubilder kommen oft spaeter als die Spiele; auf beides warten.
+            int all = o.optInt("alle") * 100 + o.optInt("bilder");
             unchanged = all == total ? unchanged + 1 : 0;
             total = all;
             best = o.getJSONArray("spiele");

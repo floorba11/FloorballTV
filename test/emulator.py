@@ -8,7 +8,10 @@ os.makedirs("out", exist_ok=True)
 
 
 def adb(*a):
-    return subprocess.run(["adb", *a], capture_output=True, timeout=90).stdout
+    try:
+        return subprocess.run(["adb", *a], capture_output=True, timeout=60).stdout
+    except subprocess.TimeoutExpired:
+        sys.exit("Emulator antwortet nicht: adb " + " ".join(a)[:80])
 
 
 def sh(cmd):
@@ -68,13 +71,14 @@ server = subprocess.Popen(["python3", "test/server.py"],
 try:
     # Startbildschirm mit echten Spielen
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4); shot("1-laden")
-    time.sleep(12)
+    time.sleep(22)
     print("INFO: Feed", js("""(()=>{const e=document.querySelector('[aria-label="Livestream"]');
         const k=x=>x?Object.keys(x).join():'-';
         return JSON.stringify({url:location.href,sicht:document.visibilityState,groesse:[innerWidth,innerHeight],
         titel:document.title,karte:!!e,k:k(e),main:document.querySelectorAll('main *').length,text:document.body.innerText.slice(0,200)})})()"""))
+    print("INFO: Knoepfe", js("[...document.querySelectorAll('button,[role=button]')].map(b=>b.textContent.trim()).filter(t=>t&&t.length<40).join(' | ')"))
     print("INFO: Skript", str(js(open("app/src/main/assets/spiele.js").read()))[:600], flush=True)
-    time.sleep(24); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
+    time.sleep(26); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
     games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
             sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
     check("Spiele gefunden", len(games) > 0, len(games))

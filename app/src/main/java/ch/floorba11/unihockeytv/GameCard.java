@@ -22,7 +22,7 @@ import java.util.Locale;
 /** Karte eines Spiels: Vorschaubild, Teams mit Logo und Resultat, Liga und Datum. */
 final class GameCard extends LinearLayout {
     static final int ENDED = 3;
-    private static final int WIDTH = 256;
+    private static final int WIDTH = 276;
 
     GameCard(Context c, JSONObject g) {
         super(c);
@@ -55,7 +55,7 @@ final class GameCard extends LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bp.setMargins(dp(8), dp(8), 0, 0);
         picture.addView(badge, bp);
-        addView(picture, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(134)));
+        addView(picture, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(152)));
 
         addView(team(g.optString("heim"), g.optString("heimLogo"), upcoming ? "" : g.optString("heimTore")));
         addView(team(g.optString("gast"), g.optString("gastLogo"), upcoming ? "" : g.optString("gastTore")));
