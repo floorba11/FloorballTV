@@ -34,5 +34,5 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
           script: python3 test/emulator.py

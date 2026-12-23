@@ -81,7 +81,7 @@ final class GameFeed {
         web.evaluateJavascript(script, value -> {
             if (web == null) return;
             read(value);
-            if (unchanged >= 3 || ++polls >= MAX_POLLS) {
+            if (unchanged >= 5 || ++polls >= MAX_POLLS) {
                 stop();
                 result.accept(best);
             } else {

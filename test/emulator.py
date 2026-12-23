@@ -78,10 +78,10 @@ server = subprocess.Popen(["python3", "test/server.py"],
 try:
     # Startbildschirm mit echten Spielen
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4); shot("1-laden")
-    for _ in range(6):
+    for _ in range(8):
         time.sleep(5)
         info("Knoepfe", "[...document.querySelectorAll('button,[role=button]')].map(b=>b.textContent.trim())"
-                        ".filter(t=>t&&t.length<40).join(' | ') + ' nachgeladen: ' + window.__tvMehr")
+                        ".filter(t=>t&&t.length<40).join(' | ') + ' nachgeladen: ' + window.__tvMehr + ' Karten: ' + document.querySelectorAll('[aria-label=Livestream]').length")
     time.sleep(15); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
     games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
             sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
