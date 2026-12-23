@@ -65,11 +65,11 @@ final class HomeScreen extends FrameLayout {
         heroTeams.setGravity(Gravity.CENTER);
         heroTeams.setPadding(ui.dp(150), ui.dp(20), 0, ui.dp(70));
         stage = new FrameLayout(a);
-        stage.addView(heroTeams, new LayoutParams(Ui.FILL, Ui.FILL));
         stage.addView(backdrop, new LayoutParams(Ui.FILL, Ui.FILL));
         addView(stage, new LayoutParams(ui.dp(640), ui.dp(360), Gravity.TOP | Gravity.END));
         addView(shade(GradientDrawable.Orientation.LEFT_RIGHT), new LayoutParams(ui.dp(640), ui.dp(361), Gravity.TOP | Gravity.END));
         addView(shade(GradientDrawable.Orientation.BOTTOM_TOP), new LayoutParams(Ui.FILL, ui.dp(361)));
+        addView(heroTeams, new LayoutParams(ui.dp(640), ui.dp(360), Gravity.TOP | Gravity.END)); // vor der Abdunklung
 
         LinearLayout text = new LinearLayout(a);
         text.setOrientation(LinearLayout.VERTICAL);
@@ -259,6 +259,7 @@ final class HomeScreen extends FrameLayout {
 
     private void select(String name) {
         tab = name;
+        slide = 0;
         build();
         scroll.scrollTo(0, 0);
     }
@@ -476,6 +477,8 @@ final class HomeScreen extends FrameLayout {
         if (hero == null) return;
         stage.setAlpha(0f);
         stage.animate().alpha(1f).setDuration(500).start();
+        heroTeams.setAlpha(0f);
+        heroTeams.animate().alpha(1f).setDuration(500).start();
         if (hero.image.isEmpty()) {
             ui.teamColors(stage, hero, 0);
             heroTeams.addView(ui.logo(hero.homeLogo, 128), new LinearLayout.LayoutParams(ui.dp(128), ui.dp(128)));
@@ -499,9 +502,9 @@ final class HomeScreen extends FrameLayout {
         stage.setBackground(null);
     }
 
-    /** Solange oben auf «Start» nichts gewaehlt ist, wechselt der Kopfbereich durch die wichtigsten Videos. */
+    /** Solange oben auf «Start» oder «IFF» nichts gewaehlt ist, wechselt der Kopfbereich durch die wichtigsten Videos. */
     private void nextSlide() {
-        if (!tab.equals(START) || focusedRow() >= 0 || !isShown()) return;
+        if (!hasSlides() || focusedRow() >= 0 || !isShown()) return;
         slide++;
         hero = null;
         showPageHero();
@@ -518,7 +521,17 @@ final class HomeScreen extends FrameLayout {
         }
     }
 
+    private boolean hasSlides() { return tab.equals(START) || tab.equals(WORLD); }
+
     private List<Item> slides() {
+        if (tab.equals(WORLD)) {
+            List<Item> world = library.streams(i -> i.iff && i.hasStream());
+            world = new ArrayList<>(world.subList(0, Math.min(2, world.size())));
+            for (String name : library.tournaments()) { // von jedem Turnier das neuste Video
+                library.videos(Item.HIGHLIGHT, i -> i.iff && i.league.equals(name)).stream().limit(2).forEach(world::add);
+            }
+            return world.subList(0, Math.min(SLIDES, world.size()));
+        }
         List<Item> all = new ArrayList<>(library.streams(i -> (i.isTop() || i.iff) && i.isLive() && i.hasStream()));
         List<Item> next = library.streams(i -> i.isTop() && i.isUpcoming() && i.hasStream());
         List<Item> world = library.videos(Item.HIGHLIGHT, i -> i.iff);
@@ -534,10 +547,10 @@ final class HomeScreen extends FrameLayout {
         if (focusedRow() >= 0 && hero != null) return;
         removeCallbacks(nextSlide);
         List<Item> best = slides();
-        if (tab.equals(START) && !best.isEmpty()) {
+        if (hasSlides() && !best.isEmpty()) {
             int at = slide % best.size();
             showHero(best.get(at));
-            heroHint.setText("▼ Videos auswählen");
+            heroHint.setText(tab.equals(WORLD) ? "▼ Videos auswählen    Highlights sind gratis, ganze Spiele brauchen meist einen Pass" : "▼ Videos auswählen");
             showDots(best.size(), at);
             postDelayed(nextSlide, SLIDE_MS);
             return;
@@ -546,6 +559,9 @@ final class HomeScreen extends FrameLayout {
         hero = null;
         removeCallbacks(loadBackdrop);
         clearBackdrop();
+        stage.setAlpha(1f);
+        stage.setBackground(new GradientDrawable(GradientDrawable.Orientation.TR_BL,
+                new int[]{Color.rgb(40, 72, 130), Color.rgb(20, 28, 46), Ui.BACKGROUND}));
         heroMarks.removeAllViews();
         heroBadge.setVisibility(GONE);
         heroLogos.removeAllViews();
@@ -557,7 +573,7 @@ final class HomeScreen extends FrameLayout {
                 break;
             case WORLD:
                 heroTitle.setText("International");
-                heroInfo.setText(rows.isEmpty() ? status : "Turniere der IFF. Highlights sind gratis, ganze Spiele und Livestreams brauchen meist einen Pass.");
+                heroInfo.setText(status);
                 break;
             case LEAGUES:
                 heroTitle.setText(league == null ? "Ligen" : league);

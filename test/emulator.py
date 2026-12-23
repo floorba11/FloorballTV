@@ -122,7 +122,7 @@ def mediathek():
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=2); shot("5-ligen")
     # Favoriten: ersten Verein waehlen
     key("BACK", "DPAD_RIGHT", wait=2); shot("5b-iff"); t = texts()
-    check("IFF gekennzeichnet", "IFF" in t and "WM Männer 2026: Highlights" in t, t[:300])
+    check("IFF gekennzeichnet", "| IFF | Nokian" in t and "MIT PASS" in t, t[:400])
     key("DPAD_DOWN", wait=2); key("DPAD_DOWN", "DPAD_DOWN", wait=2); shot("5c-iff-spiele")
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_CENTER", wait=2); shot("6-favoriten")
     check("Favorit gespeichert", 'name="favoriten"' in sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))
@@ -175,7 +175,7 @@ def livescore():
     key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=1.5); t = texts(); shot("16-pause-frage")
     check("Frage bei Pause", "gerade Pause" in t, t[:200])
     key("BACK", "BACK", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5); t = texts(); shot("17-paesse")
-    check("Paesse gekennzeichnet", all(x in t for x in ["PASS ✓", "PASS NÖTIG", "GRATIS", "MIT PASS", "Schweden", "IFF"]), t[:500])
+    check("Paesse gekennzeichnet", all(x in t for x in ["PASS ✓", "PASS NÖTIG", "GRATIS", "Schweden", "IFF"]), t[:500])
 
 
 def player():
