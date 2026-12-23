@@ -10,14 +10,37 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
 /** Startbildschirm: zwei Kacheln, WLAN und Kiosk-Ausstieg. */
 public class MainActivity extends Activity {
+    /** Kacheln koennen auf GitHub geaendert werden, ohne die App neu zu installieren. */
+    private static final String CONFIG =
+            "https://raw.githubusercontent.com/floorba11/FloorballTV/main/kacheln.json";
+    private static final String DEFAULT = "[{\"titel\":\"Swiss Unihockey\","
+            + "\"url\":\"https://myapp.swissunihockey.ch/home\"},"
+            + "{\"titel\":\"IFF Floorball\",\"url\":\"https://app.floorball.sport\"}]";
+
+    private LinearLayout tiles;
+    private String shown;
     private DevicePolicyManager dpm;
     private ComponentName admin;
 
@@ -32,10 +55,9 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(Color.rgb(8, 22, 38));
 
-        LinearLayout tiles = row();
-        View first = tile("Swiss Unihockey", 28, 340, 190, v -> open("https://myapp.swissunihockey.ch/home"));
-        tiles.addView(first);
-        tiles.addView(tile("IFF Floorball", 28, 340, 190, v -> open("https://app.floorball.sport")));
+        tiles = row();
+        String saved = getPreferences(MODE_PRIVATE).getString("kacheln", DEFAULT);
+        if (!showTiles(saved)) showTiles(DEFAULT);
         root.addView(tiles);
 
         LinearLayout tools = row();
@@ -44,12 +66,13 @@ public class MainActivity extends Activity {
         root.addView(tools);
 
         setContentView(root);
-        first.requestFocus();
+        tiles.getChildAt(0).requestFocus();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        new Thread(this::loadTiles).start();
         if (!isKiosk()) return;
         String wifi = wifiPackage();
         dpm.setLockTaskPackages(admin, wifi == null
@@ -70,6 +93,53 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (!isKiosk()) super.onBackPressed();
+    }
+
+    /** Holt die aktuelle Liste; ohne Internet bleibt die letzte gueltige stehen. */
+    private void loadTiles() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(CONFIG).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            String json;
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                json = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } finally {
+                c.disconnect();
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || json.equals(shown) || !showTiles(json)) return;
+                tiles.getChildAt(0).requestFocus();
+                getPreferences(MODE_PRIVATE).edit().putString("kacheln", json).apply();
+            });
+        } catch (IOException e) {
+            Log.w("UnihockeyTV", "Kacheln nicht geladen", e);
+        }
+    }
+
+    /** Zeigt die Liste nur an, wenn sie vollstaendig gueltig ist. */
+    private boolean showTiles(String json) {
+        List<View> views = new ArrayList<>();
+        try {
+            JSONArray list = new JSONArray(json);
+            int width = list.length() > 2 ? 250 : 340;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.getJSONObject(i);
+                String url = o.getString("url");
+                if (!url.startsWith("https://")) return false;
+                views.add(tile(o.getString("titel"), 28, width, 190, v -> open(url)));
+            }
+        } catch (JSONException e) {
+            return false;
+        }
+        if (views.isEmpty()) return false;
+        tiles.removeAllViews();
+        for (View v : views) tiles.addView(v);
+        shown = json;
+        return true;
     }
 
     private boolean isKiosk() {

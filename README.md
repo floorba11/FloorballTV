@@ -3,6 +3,9 @@
 Kiosk-App für den Chromecast mit Google TV (GZRNL): Swiss Unihockey und IFF, sonst nichts.
 Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 
+**Kacheln ändern:** `kacheln.json` auf GitHub bearbeiten (nur https-Adressen, höchstens 3 Kacheln).
+Die App lädt die Datei beim Öffnen des Startbildschirms. GitHub braucht dafür einige Minuten.
+
 ## 1. App bauen (eine Variante genügt)
 
 **Android Studio:** Ordner öffnen, Sync abwarten, dann Build > Build APK(s).
