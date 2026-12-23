@@ -222,7 +222,7 @@ public class MainActivity extends Activity {
     private void style(View v, boolean focused) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(12));
-        g.setColor(focused ? Color.rgb(200, 30, 45) : Color.rgb(24, 56, 90));
+        g.setColor(focused ? Color.rgb(200, 30, 45) : Color.rgb(20, 110, 70));
         g.setStroke(dp(3), focused ? Color.WHITE : Color.TRANSPARENT);
         v.setBackground(g);
     }
