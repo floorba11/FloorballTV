@@ -30,8 +30,8 @@ final class Feed {
 
     private static final String BASE = "https://myapp.swissunihockey.ch/league-organizer/1";
     private static final String[][] PAGES = {
-            {"", Item.LIVE}, {"/play", Item.LIVE}, {"/planned", Item.PLANNED},
-            {"/highlights", Item.HIGHLIGHT}, {"/replays", Item.REPLAY}};
+            {"/highlights", Item.HIGHLIGHT}, {"/play", Item.LIVE}, {"", Item.LIVE},
+            {"/planned", Item.PLANNED}, {"/replays", Item.REPLAY}};
     private static final long POLL_MS = 1200;
     private static final int MAX_POLLS = 40, SETTLED = 4;
 
@@ -110,6 +110,9 @@ final class Feed {
             List<Item> found = read(value);
             // Livestreams fehlen meistens ganz; dort zaehlt auch eine leere Liste als fertig.
             boolean started = !found.isEmpty() || polls > 8 && isLivePage();
+            if (current.isEmpty() && !found.isEmpty() && !isLivePage()) {
+                listener.loaded(PAGES[page][1], found); // die ersten sofort zeigen
+            }
             unchanged = started && found.size() == current.size() ? unchanged + 1 : 0;
             current = found;
             if (unchanged >= SETTLED || found.size() >= limit || ++polls >= MAX_POLLS) done();
@@ -123,7 +126,7 @@ final class Feed {
         anything |= !current.isEmpty();
         if (isLivePage()) {
             for (Item i : current) if (i.kind.equals(Item.LIVE)) live.add(i);
-            if (page == 1) listener.loaded(Item.LIVE, live);
+            if (!PAGES[page + 1][1].equals(Item.LIVE)) listener.loaded(Item.LIVE, live);
         } else if (!current.isEmpty()) {
             listener.loaded(PAGES[page][1], current);
         }

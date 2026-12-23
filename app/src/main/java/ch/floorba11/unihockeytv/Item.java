@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 final class Item {
     static final String PLANNED = "geplant", HIGHLIGHT = "highlight", REPLAY = "wiederholung", LIVE = "live";
     private static final String SITE = "https://myapp.swissunihockey.ch/game-view/";
-    private static final Pattern VIDEO_ID = Pattern.compile("videoid_([0-9a-f-]{20,})");
+    private static final Pattern FILE = Pattern.compile("([\\w.-]+)(\\?.*)?$");
     private static final long GAME_MS = 150 * 60 * 1000;
 
     final JSONObject json;
@@ -81,8 +81,8 @@ final class Item {
 
     /** Teil der Bildadresse, an dem player.js das richtige Video erkennt. */
     String marker() {
-        Matcher m = VIDEO_ID.matcher(json.optString("bild"));
-        return m.find() ? m.group(1) : "livestreams/";
+        Matcher m = FILE.matcher(image);
+        return kind.equals(HIGHLIGHT) && m.find() ? m.group(1) : "livestreams/";
     }
 
     private static boolean sameDay(Calendar a, Calendar b) {
@@ -90,7 +90,7 @@ final class Item {
     }
 
     private static String leagueName(String s) {
-        return s.replaceAll("\\s*20\\d\\d/\\d\\d$", "").replaceAll("\\s+Gruppe \\d+$", "")
+        return s.replaceAll("\\s*20\\d\\d/\\d\\d$", "").replaceAll("(\\s+Liga)?\\s+Gruppe \\d+$", "")
                 .replace("Lidl Unihockey Prime League Women", "L-UPL Frauen")
                 .replace("Lidl Unihockey Prime League Men", "L-UPL Männer")
                 .replace("Nationalliga B", "NLB")

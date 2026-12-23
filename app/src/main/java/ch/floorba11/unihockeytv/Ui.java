@@ -56,8 +56,12 @@ final class Ui {
         t.setBackground(shape(i.isLive() ? RED : Color.argb(170, 20, 22, 28), 5));
     }
 
+    /** Logo auf hellem Kreis, weil viele Logos dunkel sind. */
     ImageView logo(String url, int size) {
         ImageView v = new ImageView(c);
+        v.setBackground(shape(Color.rgb(238, 240, 244), size));
+        int pad = dp(size * 0.17f);
+        v.setPadding(pad, pad, pad, pad);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Images.into(v, url, dp(size));
         return v;
@@ -76,11 +80,11 @@ final class Ui {
         picture.setBackground(back);
         LinearLayout logos = new LinearLayout(c);
         logos.setGravity(Gravity.CENTER);
-        logos.addView(logo(i.homeLogo, 52), new LinearLayout.LayoutParams(dp(52), dp(52)));
+        logos.addView(logo(i.homeLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
         TextView versus = text("–", 20, GREY, false);
         versus.setPadding(dp(12), 0, dp(12), 0);
         logos.addView(versus);
-        logos.addView(logo(i.awayLogo, 52), new LinearLayout.LayoutParams(dp(52), dp(52)));
+        logos.addView(logo(i.awayLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
         picture.addView(logos, new FrameLayout.LayoutParams(FILL, FILL));
         ImageView image = new ImageView(c);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -144,15 +148,15 @@ final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout circle = new FrameLayout(c);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER);
-        circle.addView(logo(logo, 42), lp);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER);
+        circle.addView(logo(logo, 64), lp);
         box.addView(circle, new LinearLayout.LayoutParams(dp(72), dp(72)));
         TextView label = text((favorite ? "★ " : "") + name, 11, favorite ? Color.WHITE : GREY, favorite);
         label.setGravity(Gravity.CENTER);
         label.setPadding(0, dp(5), 0, 0);
         box.addView(label, new LinearLayout.LayoutParams(FILL, WRAP));
         focusable(box, dp(104), 5, 1.08f, on -> circle.setBackground(
-                shape(on ? Color.WHITE : favorite ? Color.argb(90, 255, 255, 255) : GLASS, 36)));
+                shape(on ? Color.WHITE : favorite ? RED : Color.TRANSPARENT, 36)));
         return box;
     }
 

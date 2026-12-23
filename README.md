@@ -3,15 +3,18 @@
 Kiosk-App für den Chromecast mit Google TV (GZRNL): Swiss Unihockey und IFF, sonst nichts.
 Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 
-**Bedienung:** Der Startbildschirm zeigt die Spiele von Swiss Unihockey mit Livestream oder Wiederholung.
-OK startet das Video im Vollbild. Im Video: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten:
-schneller), hoch = Webseite mit Mauszeiger, Zurück = Übersicht. Darunter liegen die Webseiten-Kacheln.
-Die Spiele liest `app/src/main/assets/spiele.js` aus der Webseite, das Video steuert `player.js`.
-Baut Swiss Unihockey die Seite um, müssen diese zwei Dateien angepasst werden.
+**Bedienung:** Oben die Reiter Start, Ligen, Favoriten, Suche und Mehr (Webseiten, WLAN), darunter die Videos:
+laufende und kommende Livestreams, Highlights, Wiederholungen. OK spielt ab, OK halten merkt Team oder Liga.
+Im Video: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten: schneller), hoch = Webseite mit
+Mauszeiger, Zurück = Übersicht.
+
+**Woher die Videos kommen:** aus der Mediathek von Swiss Unihockey (`myapp.swissunihockey.ch`). `Feed.java` öffnet
+sie verdeckt, `app/src/main/assets/medien.js` liest die Liste, `player.js` startet das Video. Baut Swiss Unihockey
+die Seite um, müssen diese Dateien angepasst werden. Favoriten und Videoliste liegen nur auf dem Chromecast.
 
 **Testen:** Jeder Push auf einen anderen Branch als `main` startet die App in einem Emulator (`test/`).
 
-**Kacheln ändern:** `kacheln.json` auf GitHub bearbeiten (nur https-Adressen, höchstens 3 Kacheln).
+**Kacheln ändern:** `kacheln.json` auf GitHub bearbeiten (nur https-Adressen, erscheinen unter «Mehr»).
 Die App lädt die Datei beim Öffnen des Startbildschirms. GitHub braucht dafür einige Minuten.
 
 **Alles andere ändern:** Code auf GitHub bearbeiten. GitHub baut daraus ein Release, und die App

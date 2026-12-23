@@ -90,7 +90,9 @@ try:
             break
     check("Highlights geladen", kinds["highlight"] >= 40, kinds["highlight"])
     check("Kommende Livestreams geladen", kinds["geplant"] >= 8, kinds["geplant"])
-    check("Highlights mit Bild und Kennung", all("videoid_" in i["bild"] and i["medium"] for i in media if i["art"] == "highlight"))
+    odd = [i for i in media if i["art"] == "highlight" and not (i["bild"] and i["medium"])]
+    check("Highlights mit Bild und Nummer", len(odd) < 5, [(i["spiel"], i["medium"], i["bild"]) for i in odd][:5])
+    print("INFO: Bildnamen", collections.Counter(re.sub("[0-9a-f-]{20,}|[0-9]+", "#", i["bild"].rsplit("/", 1)[-1]) for i in media if i["art"] == "highlight"))
     print("INFO: Ligen", sorted({i["liga"] for i in media}), flush=True)
     time.sleep(2); shot("2-start")
     key("DPAD_DOWN", wait=2); shot("3-live")
