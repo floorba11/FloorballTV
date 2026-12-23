@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.ViewGroup;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -20,6 +21,7 @@ import java.util.function.Consumer;
 /** Laedt die Spiele mit Video ueber eine verdeckte Webseite, mit der Anmeldung der App. */
 final class GameFeed {
     static final String SITE = "https://myapp.swissunihockey.ch";
+    private static final String URL = SITE + "/league-organizer/1";
     private static final long POLL_MS = 1500;
     private static final int MAX_POLLS = 40;
 
@@ -53,11 +55,17 @@ final class GameFeed {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !"https".equals(r.getUrl().getScheme());
             }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                // Kurz nach dem Einschalten ist das WLAN oft noch nicht verbunden.
+                if (r.isForMainFrame()) handler.postDelayed(() -> { if (web == v) v.loadUrl(URL); }, 4000);
+            }
         });
         // Hinter dem Startbildschirm, darum nie sichtbar.
         holder.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.loadUrl(SITE + "/league-organizer/1");
+        web.loadUrl(URL);
         handler.postDelayed(this::poll, POLL_MS);
     }
 
