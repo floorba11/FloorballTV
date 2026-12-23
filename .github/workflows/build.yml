@@ -18,7 +18,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - name: Signaturschluessel einsetzen (falls als Secret hinterlegt)
-        run: if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/unihockeytv.keystore; fi
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then exit 0; fi
+          # Leerzeichen, Zeilenumbrueche und unsichtbare Zeichen vom Kopieren entfernen
+          CLEAN=$(printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
+          echo "Laenge des Secrets: ${#CLEAN} Zeichen (erwartet: 3460)"
+          printf '%s' "$CLEAN" | base64 -d > app/unihockeytv.keystore || true
+          if ! keytool -list -keystore app/unihockeytv.keystore -storepass android | grep -q "07:F5:54:94:34:97:12:F0"; then
+            echo "::error::KEYSTORE_B64 ist unvollstaendig oder falsch. Inhalt von KEYSTORE_B64.txt nochmals ganz kopieren."
+            exit 1
+          fi
       - run: gradle assembleRelease
       - run: |
           mkdir out
