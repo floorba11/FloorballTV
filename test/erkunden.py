@@ -45,6 +45,9 @@ def video():
     print("INFO: Highlight", js("(()=>{const e=[...document.querySelectorAll('[style*=thumbnailforvideoid],img[src*=thumbnailforvideoid]')][0];if(!e)return 'nichts';e.click();return e.outerHTML.slice(0,300)})()"), flush=True)
     time.sleep(10); dump("video"); shot("video")
     print("INFO: Video", js("location.href+' '+[...document.querySelectorAll('video,iframe')].map(v=>v.outerHTML.slice(0,500)).join(' || ')"), js("document.querySelector('main').innerText.replace(/\\n+/g,' | ').slice(0,500)"), flush=True)
+sh(f"am start -n {PKG}/.MainActivity"); time.sleep(20)
 versuch(video)
-for i, n in [(0, "highlights"), (3, "kommend"), (1, "wiederholungen")]:
-    versuch(lambda: alle(i, n))
+def spiel():
+    open_("https://myapp.swissunihockey.ch/game-view/110138"); dump("spiel")
+    print("INFO: Spiel", js("[...document.querySelectorAll('[style*=thumbnailforvideoid],img[src*=thumbnailforvideoid],[style*=livestreams],video')].length"), flush=True)
+versuch(spiel)
