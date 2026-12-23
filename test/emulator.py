@@ -157,6 +157,8 @@ def livescore():
         if "Spielstand 110138" in log: break
         time.sleep(3)
     check("Spielstand von der echten Spielseite", re.search(r'Spielstand 110138: .*"heimTore":"7","gastTore":"9","status":3', log), log[-300:])
+    time.sleep(2); t = texts()
+    check("Beendetes Spiel verschwindet", "Beendet –" not in t and "Laufend –" in t, t[:200])
     key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=1.5); t = texts(); shot("16-pause-frage")
     check("Frage bei Pause", "gerade Pause" in t, t[:200])
 

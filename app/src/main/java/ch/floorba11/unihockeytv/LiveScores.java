@@ -72,7 +72,6 @@ final class LiveScores {
     }
 
     private void roundDone() {
-        if (!games.isEmpty()) listener.scoresChanged(); // auch damit die Minute weiterlaeuft
         Runnable then = afterFirstRound;
         afterFirstRound = null;
         if (then != null) {
@@ -113,6 +112,7 @@ final class LiveScores {
                 if (text instanceof String && !((String) text).isEmpty()) {
                     Log.i("UnihockeyTV", "Spielstand " + game + ": " + text);
                     library.score(game, new JSONObject((String) text));
+                    listener.scoresChanged();
                     polls = MAX_POLLS;
                 }
             } catch (JSONException e) {

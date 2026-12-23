@@ -5,6 +5,8 @@ Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 
 **Bedienung:** Oben die Reiter Start, Ligen, Favoriten, Suche und Mehr (Webseiten, WLAN), darunter die Videos:
 laufende und kommende Livestreams, Highlights, Wiederholungen. OK spielt ab, OK halten merkt Team oder Liga.
+Laufende Spiele zeigen Resultat, Spielminute und «PAUSE»; Spiele in der Pause stehen hinter den laufenden.
+Videos laufen im eigenen Player: OK Pause, links/rechts spulen, runter technische Angaben, rauf Webseite.
 Im Video: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten: schneller), hoch = Webseite mit
 Mauszeiger, runter = andere Bildart (falls das Bild schwarz bleibt), Zurück = Übersicht.
 Start und Favoriten zeigen nur L-UPL und NLB, alle anderen Ligen stehen unter Ligen und Suche.
