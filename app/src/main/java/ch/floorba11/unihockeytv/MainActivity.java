@@ -6,20 +6,11 @@ import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -32,11 +23,12 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Startbildschirm: Spiele mit Video, Webseiten-Kacheln, WLAN und Kiosk-Ausstieg. */
-public class MainActivity extends Activity {
+/** Startbildschirm: Mediathek, Webseiten, WLAN und Kiosk-Ausstieg. */
+public class MainActivity extends Activity implements Feed.Listener {
     /** Kacheln koennen auf GitHub geaendert werden, ohne die App neu zu installieren. */
     private static final String CONFIG =
             "https://raw.githubusercontent.com/floorba11/FloorballTV/main/kacheln.json";
@@ -44,14 +36,13 @@ public class MainActivity extends Activity {
             + "\"url\":\"https://myapp.swissunihockey.ch/home\"},"
             + "{\"titel\":\"IFF Floorball\",\"url\":\"https://app.floorball.sport\"}]";
 
-    private static final long GAMES_INTERVAL_MS = 2 * 60 * 1000;
+    private static final long FEED_INTERVAL_MS = 5 * 60 * 1000;
+    private static final int FIRST_LOAD = 96, REFRESH = 24;
 
-    private LinearLayout games;
-    private TextView gamesHint;
-    private String shownGames;
-    private long gamesLoaded = -GAMES_INTERVAL_MS;
-    private GameFeed feed;
-    private LinearLayout tiles;
+    private Library library;
+    private HomeScreen home;
+    private Feed feed;
+    private long feedLoaded = -FEED_INTERVAL_MS;
     private String shown;
     private volatile boolean visible;
     private DevicePolicyManager dpm;
@@ -62,106 +53,35 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         dpm = getSystemService(DevicePolicyManager.class);
         admin = new ComponentName(this, AdminReceiver.class);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(28), dp(18), 0, dp(10));
-        root.setBackgroundColor(Color.rgb(8, 22, 38));
-
-        root.addView(heading("Swiss Unihockey: Livespiele und Wiederholungen", 20));
-        gamesHint = heading("Spiele werden geladen …", 15);
-        gamesHint.setTextColor(Color.rgb(160, 180, 200));
-        root.addView(gamesHint);
-        games = row();
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setFocusable(false);
-        scroll.setClipToPadding(false);
-        scroll.setPadding(0, 0, dp(28), 0);
-        scroll.addView(games);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        root.addView(heading("Webseiten", 15));
-        LinearLayout bottom = row();
-        tiles = row();
-        String saved = getPreferences(MODE_PRIVATE).getString("kacheln", DEFAULT);
-        if (!showTiles(saved)) showTiles(DEFAULT);
-        bottom.addView(tiles);
-        bottom.addView(tile("WLAN", 16, 110, 56, v -> openWifi()));
-        if (isKiosk()) bottom.addView(tile("Kiosk beenden", 16, 150, 56, v -> askExit()));
-        root.addView(bottom);
-
+        library = new Library(getPreferences(MODE_PRIVATE));
+        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, WebActivity.class)
+                .putExtra("url", i.url()).putExtra("video", i.marker())));
         FrameLayout holder = new FrameLayout(this);
-        holder.addView(root);
+        holder.addView(home);
         setContentView(holder);
-        tiles.getChildAt(0).requestFocus();
-
-        feed = new GameFeed(this, holder, this::gamesReceived);
-        showGames(getPreferences(MODE_PRIVATE).getString("spiele", "[]"));
+        feed = new Feed(this, holder, this);
+        if (!showTiles(getPreferences(MODE_PRIVATE).getString("kacheln", DEFAULT))) showTiles(DEFAULT);
     }
 
-    /** null: Seite nicht erreichbar oder umgebaut; dann bleiben die letzten Spiele stehen. */
-    private void gamesReceived(JSONArray list) {
-        if (list == null) {
-            if (games.getChildCount() == 0) {
-                gamesHint.setText("Spiele konnten nicht geladen werden. Unten kannst du die Webseite öffnen.");
-            }
-            return;
-        }
-        gamesLoaded = SystemClock.elapsedRealtime();
-        String json = list.toString();
-        getPreferences(MODE_PRIVATE).edit().putString("spiele", json).apply();
-        showGames(json);
-        if (games.getChildCount() == 0) gamesHint.setText("Im Moment gibt es keine Spiele mit Video.");
+    @Override
+    public void loaded(String kind, List<Item> items) {
+        library.update(kind, items);
+        home.refresh();
     }
 
-    private void showGames(String json) {
-        if (json.equals(shownGames)) return;
-        List<JSONObject> list = new ArrayList<>();
-        try {
-            JSONArray a = new JSONArray(json);
-            for (int i = 0; i < a.length(); i++) list.add(a.getJSONObject(i));
-        } catch (JSONException e) {
-            return;
-        }
-        shownGames = json;
-        // Live zuerst, dann kommende (naechstes zuerst), dann Wiederholungen (neuste zuerst).
-        long now = System.currentTimeMillis();
-        list.sort((a, b) -> {
-            int ga = group(a, now), gb = group(b, now);
-            if (ga != gb) return ga - gb;
-            int byTime = Long.compare(a.optLong("zeit"), b.optLong("zeit"));
-            return ga == 2 ? -byTime : byTime;
-        });
-        View focused = games.getFocusedChild();
-        int index = focused == null ? -1 : games.indexOfChild(focused);
-        boolean first = games.getChildCount() == 0 && tiles.getChildAt(0).isFocused();
-        games.removeAllViews();
-        for (JSONObject g : list) {
-            GameCard card = new GameCard(this, g);
-            card.setOnClickListener(v -> startActivity(new Intent(this, WebActivity.class)
-                    .putExtra("url", GameFeed.SITE + "/game-view/" + g.optInt("id"))
-                    .putExtra("video", true)));
-            games.addView(card);
-        }
-        gamesHint.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-        if (list.isEmpty()) {
-            if (index >= 0) tiles.getChildAt(0).requestFocus();
-        } else if (index >= 0 || first) {
-            games.getChildAt(Math.min(Math.max(index, 0), list.size() - 1)).requestFocus();
-        }
-    }
-
-    private static int group(JSONObject g, long now) {
-        if (g.optBoolean("live")) return 0;
-        return g.optInt("status") != GameCard.ENDED && g.optLong("zeit") > now ? 1 : 2;
+    @Override
+    public void finished(boolean anything) {
+        if (anything) feedLoaded = SystemClock.elapsedRealtime();
+        home.setStatus("Videos konnten nicht geladen werden. Unter «Mehr» kannst du die Webseite öffnen.");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         visible = true;
-        if (SystemClock.elapsedRealtime() - gamesLoaded >= GAMES_INTERVAL_MS) feed.load();
+        if (SystemClock.elapsedRealtime() - feedLoaded >= FEED_INTERVAL_MS) {
+            feed.load(library.isEmpty() ? FIRST_LOAD : REFRESH);
+        }
         new Thread(() -> {
             loadTiles();
             Updater.run(getApplicationContext(), () -> visible);
@@ -192,7 +112,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (!isKiosk()) super.onBackPressed();
+        if (!home.back() && !isKiosk()) super.onBackPressed();
     }
 
     /** Holt die aktuelle Liste; ohne Internet bleibt die letzte gueltige stehen. */
@@ -212,7 +132,6 @@ public class MainActivity extends Activity {
             }
             runOnUiThread(() -> {
                 if (isDestroyed() || json.equals(shown) || !showTiles(json)) return;
-                if (getCurrentFocus() == null) tiles.getChildAt(0).requestFocus();
                 getPreferences(MODE_PRIVATE).edit().putString("kacheln", json).apply();
             });
         } catch (IOException e) {
@@ -220,23 +139,24 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Zeigt die Liste nur an, wenn sie vollstaendig gueltig ist. */
+    /** Uebernimmt die Liste nur, wenn sie vollstaendig gueltig ist. */
     private boolean showTiles(String json) {
-        List<View> views = new ArrayList<>();
+        Map<String, Runnable> tiles = new LinkedHashMap<>();
         try {
             JSONArray list = new JSONArray(json);
             for (int i = 0; i < list.length(); i++) {
                 JSONObject o = list.getJSONObject(i);
                 String url = o.getString("url");
                 if (!url.startsWith("https://")) return false;
-                views.add(tile(o.getString("titel"), 16, 190, 56, v -> open(url)));
+                tiles.put(o.getString("titel"), () -> open(url));
             }
         } catch (JSONException e) {
             return false;
         }
-        if (views.isEmpty()) return false;
-        tiles.removeAllViews();
-        for (View v : views) tiles.addView(v);
+        if (tiles.isEmpty()) return false;
+        tiles.put("WLAN", this::openWifi);
+        if (isKiosk()) tiles.put("Kiosk beenden", this::askExit);
+        home.setMoreTiles(tiles);
         shown = json;
         return true;
     }
@@ -279,52 +199,5 @@ public class MainActivity extends Activity {
         dpm.clearPackagePersistentPreferredActivities(admin, getPackageName());
         dpm.clearDeviceOwnerApp(getPackageName());
         finish();
-    }
-
-    private TextView heading(String text, int sp) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(sp);
-        t.setTextColor(Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(8), dp(4), 0, dp(2));
-        return t;
-    }
-
-    private LinearLayout row() {
-        LinearLayout l = new LinearLayout(this);
-        l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setClipToPadding(false);
-        l.setClipChildren(false);
-        return l;
-    }
-
-    private View tile(String text, int sp, int w, int h, View.OnClickListener click) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(sp);
-        t.setTextColor(Color.WHITE);
-        t.setGravity(Gravity.CENTER);
-        t.setFocusable(true);
-        t.setClickable(true);
-        t.setOnClickListener(click);
-        style(t, false);
-        t.setOnFocusChangeListener((v, f) -> style(t, f));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(w), dp(h));
-        p.setMargins(dp(8), dp(6), dp(8), dp(6));
-        t.setLayoutParams(p);
-        return t;
-    }
-
-    private void style(View v, boolean focused) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12));
-        g.setColor(focused ? Color.rgb(36, 74, 114) : Color.rgb(20, 44, 72));
-        g.setStroke(dp(3), focused ? Color.WHITE : Color.TRANSPARENT);
-        v.setBackground(g);
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }

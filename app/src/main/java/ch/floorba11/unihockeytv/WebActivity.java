@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -26,7 +27,7 @@ import android.widget.Toast;
 
 /**
  * Webseite im Vollbild; das Steuerkreuz bewegt einen Mauszeiger, OK klickt.
- * Mit dem Extra "video" startet sie das Video der Seite: OK haelt an, links/rechts spult.
+ * Mit dem Extra "video" (Kennung im Vorschaubild) startet sie dieses Video: OK haelt an, links/rechts spult.
  * Klappt das nicht, bleibt die normale Webseite mit Mauszeiger.
  */
 public class WebActivity extends Activity {
@@ -89,6 +90,12 @@ public class WebActivity extends Activity {
             }
 
             @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                finish(); // zu wenig Speicher: zurueck zur Uebersicht statt Absturz
+                return true;
+            }
+
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) Toast.makeText(WebActivity.this,
                         "Seite nicht erreichbar. WLAN pruefen.", Toast.LENGTH_LONG).show();
@@ -122,8 +129,9 @@ public class WebActivity extends Activity {
 
         root.post(() -> { x = root.getWidth() / 2f; y = root.getHeight() / 2f; placeCursor(); });
         web.loadUrl(getIntent().getStringExtra("url"));
-        if (getIntent().getBooleanExtra("video", false)) {
-            playerScript = Assets.read(this, "player.js");
+        String marker = getIntent().getStringExtra("video");
+        if (marker != null) {
+            playerScript = Assets.read(this, "player.js").replace("%MARKE%", marker);
             mode = STARTING;
             cover.setVisibility(View.VISIBLE);
             root.postDelayed(poll, 1500);

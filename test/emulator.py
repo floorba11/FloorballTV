@@ -1,5 +1,5 @@
 """Startet die App im Emulator, steuert sie wie mit der Fernbedienung und speichert Bilder in out/."""
-import base64, io, json, os, re, subprocess, sys, time, urllib.request
+import base64, collections, html, io, json, os, re, subprocess, sys, time, urllib.request
 import websocket
 from PIL import Image
 
@@ -76,36 +76,51 @@ adb("reverse", "tcp:8000", "tcp:8000")
 server = subprocess.Popen(["python3", "test/server.py"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    # Startbildschirm mit echten Spielen
-    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(4); shot("1-laden")
-    for _ in range(8):
-        time.sleep(5)
-        info("Knoepfe", "[...document.querySelectorAll('button,[role=button]')].map(b=>b.textContent.trim())"
-                        ".filter(t=>t&&t.length<40).join(' | ') + ' nachgeladen: ' + window.__tvMehr + ' Karten: ' + document.querySelectorAll('[aria-label=Livestream]').length")
-    time.sleep(15); key("DPAD_DOWN", "DPAD_UP", "DPAD_LEFT"); shot("2-spiele")
-    games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
-            sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
-    check("Spiele gefunden", len(games) > 0, len(games))
-    check("Alle mit Vorschaubild", games and all(g["bild"] for g in games), [bool(g["bild"]) for g in games])
-    note("spiele", json.dumps(games)[:4000])
-    key("DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT"); shot("3-rechts")
-    # Ohne Anmeldung muss die Webseite mit Hinweis erscheinen
-    key("DPAD_CENTER"); time.sleep(3); shot("4-start"); time.sleep(14)
-    info("Spielseite", "document.documentElement.lang + ' ' + location.href + ' ' + [...document.querySelectorAll('button')]"
-                       ".map(b=>b.textContent.trim()).filter(Boolean).join(' | ')")
-    key("BACK"); time.sleep(2); shot("6-zurueck")
+    # Startbildschirm mit der echten Mediathek
+    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(6); shot("1-laden")
+    media = []
+    for _ in range(18):
+        time.sleep(6)
+        prefs = sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml")
+        m = re.search(r'name="medien">(.*?)</string>', prefs)
+        media = json.loads(html.unescape(m[1])) if m else []
+        kinds = collections.Counter(i["art"] for i in media)
+        print("INFO: geladen", dict(kinds), flush=True)
+        if kinds["wiederholung"]:
+            break
+    check("Highlights geladen", kinds["highlight"] >= 40, kinds["highlight"])
+    check("Kommende Livestreams geladen", kinds["geplant"] >= 8, kinds["geplant"])
+    check("Highlights mit Bild und Kennung", all("videoid_" in i["bild"] and i["medium"] for i in media if i["art"] == "highlight"))
+    print("INFO: Ligen", sorted({i["liga"] for i in media}), flush=True)
+    time.sleep(2); shot("2-start")
+    key("DPAD_DOWN", wait=2); shot("3-live")
+    key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", wait=2); shot("4-highlights")
+    # Ligen
+    key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=2); shot("5-ligen")
+    # Favoriten: ersten Verein waehlen
+    key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_CENTER", wait=2); shot("6-favoriten")
+    check("Favorit gespeichert", 'name="favoriten"' in sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))
+    # Suche nach «CH»: C ist zwei rechts von A, H fuenf weiter
+    key("BACK", "DPAD_RIGHT", "DPAD_DOWN", wait=2)
+    key(*["DPAD_LEFT"] * 13, wait=0.3); key(*["DPAD_RIGHT"] * 2, "DPAD_CENTER", *["DPAD_RIGHT"] * 5, "DPAD_CENTER", wait=1)
+    time.sleep(2); shot("7-suche")
+    key("BACK", "DPAD_RIGHT", wait=2); shot("8-mehr")
+    # Highlight oeffnen; ohne Anmeldung muss die Webseite mit Hinweis erscheinen
+    key("BACK", "DPAD_DOWN", "DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(14)
+    info("Highlightseite", "location.pathname")
+    key("BACK", wait=3); shot("9-zurueck")
     # Nachgebaute Spielseite: Vorschaubild anklicken, Video im Vollbild, Fernbedienung
-    sh(f"am start -n {PKG}/.WebActivity --es url http://localhost:8000/spiel.html --ez video true")
-    time.sleep(10); shot("7-video")
+    sh(f"am start -n {PKG}/.WebActivity --es url http://localhost:8000/spiel.html --es video livestreams/")
+    time.sleep(10); shot("10-video")
     state = "(()=>{const v=document.querySelector('video');if(!v)return null;const r=v.getBoundingClientRect();" \
             "return [v.paused,Math.round(v.currentTime),r.width==innerWidth&&r.height==innerHeight&&r.x==0&&r.y==0]})()"
     a = js(state, "spiel.html"); check("Video laeuft im Vollbild", a and not a[0] and a[2], a)
-    key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK haelt an", a and a[0], a); shot("8-pause")
+    key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK haelt an", a and a[0], a); shot("11-pause")
     key("DPAD_RIGHT", "DPAD_RIGHT"); b = js(state, "spiel.html")
     check("Rechts spult vor", b and a and 18 <= b[1] - a[1] <= 22, b)
     key("DPAD_LEFT"); c = js(state, "spiel.html"); check("Links spult zurueck", c and b and c[1] < b[1], c)
     key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK spielt weiter", a and not a[0], a)
-    key("DPAD_UP"); time.sleep(1); shot("9-webseite")
+    key("DPAD_UP"); time.sleep(1); shot("12-webseite")
     check("Webseite wieder normal", js("!document.documentElement.hasAttribute('data-tv')", "spiel.html"))
 finally:
     server.terminate()

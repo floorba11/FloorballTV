@@ -59,6 +59,7 @@ final class Images {
         BitmapFactory.decodeByteArray(data, 0, data.length, o);
         o.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, o.outWidth / widthPx)));
         o.inJustDecodeBounds = false;
+        if (url.endsWith(".jpg")) o.inPreferredConfig = Bitmap.Config.RGB_565; // halber Speicher, Fotos ohne Transparenz
         return BitmapFactory.decodeByteArray(data, 0, data.length, o);
     }
 }

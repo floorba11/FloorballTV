@@ -1,21 +1,27 @@
-// Startet auf der Spielseite den Stream und zeigt nur noch das Video.
+// Startet auf der Spielseite das gewuenschte Video und zeigt nur noch dieses.
+// MARKE steht in der Adresse des Vorschaubilds: Kennung des Highlights oder 'livestreams/'.
 // Ergebnis: 'video' (laeuft im Vollbild), 'login' (Anmeldung noetig) oder 'suche'.
-(function () {
+(function (MARKE) {
   function visible(e) { var r = e.getBoundingClientRect(); return r.width > 40 && r.height > 10; }
 
-  // 1. Vorschaubild oder Knopf des Streams einmal anklicken
-  if (!window.__tvGeklickt) {
-    var pick = [].find.call(document.querySelectorAll(
-        '[style*="livestreams/"], img[src*="livestreams/"]'), visible)
-      || [].find.call(document.querySelectorAll('button, a, [role="button"], p'), function (e) {
+  var own = [].find.call(document.querySelectorAll('video'), function (e) {
+    return (e.poster || '').indexOf(MARKE) >= 0;
+  });
+
+  // 1. Vorschaubild oder Knopf des Videos einmal anklicken
+  if (!own && !window.__tvGeklickt) {
+    var pick = [].find.call(document.querySelectorAll('[style*="' + MARKE + '"], img[src*="' + MARKE + '"]'), visible);
+    if (!pick && MARKE === 'livestreams/') {
+      pick = [].find.call(document.querySelectorAll('button, a, [role="button"], p'), function (e) {
         return visible(e) && /^(watch (live|replay)|(live|livestream|wiederholung|replay)( ansehen| anschauen| schauen)?)$/i
           .test(e.textContent.trim());
       });
+    }
     if (pick) { window.__tvGeklickt = true; pick.click(); return 'suche'; }
   }
 
-  // 2. Groesstes Video bildschirmfuellend machen
-  var v = [].filter.call(document.querySelectorAll('video'), function (e) {
+  // 2. Dieses, sonst das groesste Video bildschirmfuellend machen
+  var v = own || [].filter.call(document.querySelectorAll('video'), function (e) {
     return e.hasAttribute('data-tv-video') || visible(e);
   }).sort(function (a, b) { return b.offsetWidth * b.offsetHeight - a.offsetWidth * a.offsetHeight; })[0];
   if (v) {
@@ -53,4 +59,4 @@
       return visible(e) && /^(login or sign up|(einloggen|anmelden|login) oder .*)$/i.test(e.textContent.trim());
     });
   return login ? 'login' : 'suche';
-})();
+})('%MARKE%');
