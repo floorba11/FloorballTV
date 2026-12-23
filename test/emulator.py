@@ -67,7 +67,7 @@ sh("settings put system accelerometer_rotation 0")
 adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
 try:
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12); shot("1-start")
-    sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(30); shot("2-seite")
+    sh("input keyevent KEYCODE_DPAD_UP"); time.sleep(1); sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(30); shot("2-seite")
     note("fiber", js(EXPLORE))
     print(js("""(function(){var e=[...document.querySelectorAll('[style*="livestreams/"]')][0];
       if(!e)return 'kein Bild'; e.click(); return 'geklickt'})()"""))
@@ -75,4 +75,5 @@ try:
     print(js("location.href"))
     note("spiel", js("document.body.outerHTML.replace(/<script[\\s\\S]*?<\\/script>/g,'')"))
 finally:
-    note("logcat", sh("logcat -d -t 4000 | grep -iE 'unihockeytv|chromium|AndroidRuntime|webview|ANR' | tail -60"))
+    log = adb("logcat", "-d", "-t", "5000").decode(errors="replace").splitlines()
+    note("logcat", "\n".join(l for l in log if re.search("unihockeytv|chromium|AndroidRuntime|WebView", l, re.I))[-9000:])
