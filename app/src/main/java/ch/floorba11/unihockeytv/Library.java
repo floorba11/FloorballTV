@@ -25,7 +25,9 @@ import java.util.stream.Collectors;
 /** Alle bekannten Videos und die Favoriten, gespeichert auf dem Geraet. */
 final class Library {
     static final List<String> TOP = Arrays.asList("L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen");
-    private static final int MAX_PER_KIND = 300, MAX_SCORES = 10;
+    private static final int MAX_PER_KIND = 300, MAX_SCORES = 10, MAX_PASSES = 10;
+    private static final long MINUTE_MS = 60_000, PASS_RETRY_MS = 30 * MINUTE_MS, PASS_VALID_MS = 24 * 60 * MINUTE_MS,
+            PASS_RANGE_MS = 45L * 24 * 60 * MINUTE_MS;
     private static final List<String> TOP_LEAGUES = Arrays.asList(
             "L-UPL Männer", "L-UPL Frauen", "Schweizer Cup Männer", "Schweizer Cup Frauen", "NLB Männer", "NLB Frauen");
 
@@ -52,56 +54,110 @@ final class Library {
      * Mit league stammt die Liste aus dem ganzen Spielplan dieser Liga.
      */
     void update(String kind, String league, List<Item> fresh) {
+        Map<String, Item> before = new LinkedHashMap<>(items);
         if (kind.equals(Item.LIVE)) items.values().removeIf(i -> i.kind.equals(kind));
         if (kind.equals(Item.PLANNED)) {
-            items.values().removeIf(i -> i.kind.equals(kind) && (league == null ? !i.isTop() : i.league.equals(league)));
+            items.values().removeIf(i -> i.kind.equals(kind) && (league == null ? !i.isTop() && !i.iff : i.league.equals(league)));
         }
         for (Item i : fresh) {
+            Item old = before.get(i.key());
+            if (old != null) copyPass(old.json, i.json);
             if (kind.equals(Item.PLANNED) && league == null) items.putIfAbsent(i.key(), i); // der Spielplan weiss mehr
             else items.put(i.key(), i);
         }
         List<Item> same = items.values().stream().filter(i -> i.kind.equals(kind))
-                .sorted((a, b) -> a.isTop() != b.isTop() ? (a.isTop() ? -1 : 1) : Long.compare(b.time, a.time))
+                .sorted((a, b) -> important(a) != important(b) ? (important(a) ? -1 : 1) : Long.compare(b.time, a.time))
                 .collect(Collectors.toList());
         for (Item old : same.subList(Math.min(MAX_PER_KIND, same.size()), same.size())) items.remove(old.key());
+        save();
+    }
+
+    private void save() {
         JSONArray a = new JSONArray();
         for (Item i : items.values()) a.put(i.json);
         prefs.edit().putString("medien", a.toString()).apply();
     }
+
+    private static boolean important(Item i) { return i.isTop() || i.iff; }
 
     boolean isEmpty() { return items.isEmpty(); }
 
     /** Laufende Spiele mit Stream, dann solche in der Pause, dann ohne Stream, dann die kommenden. */
     private static int order(Item i) { return !i.isLive() ? 3 : !i.hasStream() ? 2 : i.isBreak() ? 1 : 0; }
 
-    /** Spiele der obersten Ligen, die gerade laufen sollten. */
-    List<Integer> currentGames() {
-        return items.values().stream().filter(i -> i.isTop() && i.isLive()).map(i -> i.json.optInt("spiel"))
-                .distinct().limit(MAX_SCORES).collect(Collectors.toList());
+    /** Laufende Spiele der obersten Ligen und der IFF, ein Eintrag pro Spiel. */
+    List<Item> currentGames() {
+        return games(i -> (i.isTop() || i.iff) && i.isLive(), MAX_SCORES);
     }
 
-    /** Resultat und Spieluhr uebernehmen. */
-    void score(int game, JSONObject state) {
-        for (Item i : items.values()) {
-            if (i.json.optInt("spiel") != game || !i.kind.equals(Item.LIVE) && !i.kind.equals(Item.PLANNED)) continue;
-            for (Iterator<String> k = state.keys(); k.hasNext(); ) {
-                String key = k.next();
-                try {
+    /** IFF-Spiele, bei denen unbekannt ist, ob es einen Pass braucht. Das Naechste zuerst. */
+    List<Item> gamesWithoutPassInfo() {
+        long now = System.currentTimeMillis();
+        return games(i -> i.mayNeedPass() && !i.isLive() && !i.isOver() && Math.abs(i.time - now) < PASS_RANGE_MS
+                && !i.isPassChecked(i.pass().equals(Item.UNKNOWN) ? PASS_RETRY_MS : PASS_VALID_MS), MAX_PASSES);
+    }
+
+    private List<Item> games(Predicate<Item> filter, int limit) {
+        long now = System.currentTimeMillis();
+        List<Item> found = new ArrayList<>();
+        items.values().stream().filter(filter).sorted((a, b) -> Long.compare(Math.abs(a.time - now), Math.abs(b.time - now)))
+                .forEach(i -> { if (found.size() < limit && found.stream().noneMatch(i::sameGame)) found.add(i); });
+        return found;
+    }
+
+    /** Resultat, Spieluhr und Paesse uebernehmen. */
+    void score(Item game, JSONObject state) {
+        JSONObject passes = state.optJSONObject("paesse");
+        state.remove("paesse");
+        try {
+            for (Item i : items.values()) {
+                if (!i.sameGame(game)) continue;
+                if (i.mayNeedPass() && passes != null) {
+                    i.json.put("pass", passes.optString(String.valueOf(i.json.optInt("medium")), Item.UNKNOWN));
+                    i.json.put("passZeit", System.currentTimeMillis());
+                }
+                if (!i.kind.equals(Item.LIVE) && !i.kind.equals(Item.PLANNED)) continue;
+                for (Iterator<String> k = state.keys(); k.hasNext(); ) {
+                    String key = k.next();
                     i.json.put(key, state.opt(key));
-                } catch (JSONException e) {
-                    throw new IllegalStateException(e);
                 }
             }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        save();
+    }
+
+    void passUnknown(Item game) {
+        try {
+            for (Item i : items.values()) if (i.sameGame(game) && i.mayNeedPass()) i.json.put("passZeit", System.currentTimeMillis());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        save();
+    }
+
+    /** Beim naechsten Mal neu pruefen, zum Beispiel weil der Pass inzwischen gekauft sein koennte. */
+    void forgetPass(Item game) {
+        for (Item i : items.values()) if (i.sameGame(game)) i.json.remove("passZeit");
+        save();
+    }
+
+    private static void copyPass(JSONObject from, JSONObject to) {
+        try {
+            to.put("pass", from.opt("pass"));
+            to.put("passZeit", from.opt("passZeit"));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** Laufende Spiele zuerst, danach die naechsten. */
     List<Item> streams(Predicate<Item> filter) {
-        Set<Integer> live = items.values().stream().filter(i -> i.kind.equals(Item.LIVE))
-                .map(i -> i.json.optInt("spiel")).collect(Collectors.toSet());
+        List<Item> live = items.values().stream().filter(i -> i.kind.equals(Item.LIVE)).collect(Collectors.toList());
         return items.values().stream().filter(filter)
                 .filter(i -> i.kind.equals(Item.LIVE) && !i.isOver()
-                        || i.kind.equals(Item.PLANNED) && !i.isOver() && !live.contains(i.json.optInt("spiel")))
+                        || i.kind.equals(Item.PLANNED) && !i.isOver() && live.stream().noneMatch(i::sameGame))
                 .sorted((a, b) -> order(a) != order(b) ? order(a) - order(b) : Long.compare(a.time, b.time))
                 .collect(Collectors.toList());
     }
@@ -114,10 +170,16 @@ final class Library {
     }
 
     List<String> leagues() {
-        List<String> all = items.values().stream().map(i -> i.league).filter(l -> !l.isEmpty()).distinct()
+        List<String> all = items.values().stream().filter(i -> !i.iff).map(i -> i.league).filter(l -> !l.isEmpty()).distinct()
                 .sorted().collect(Collectors.toList());
         all.sort((a, b) -> rank(a) - rank(b)); // stabil: sonst alphabetisch
         return all;
+    }
+
+    /** Turniere der IFF, das neuste zuerst. */
+    List<String> tournaments() {
+        return items.values().stream().filter(i -> i.iff).sorted((a, b) -> Long.compare(b.time, a.time))
+                .map(i -> i.league).distinct().collect(Collectors.toList());
     }
 
     private int rank(String league) {
@@ -126,11 +188,11 @@ final class Library {
         return i < 0 ? TOP_LEAGUES.size() : i;
     }
 
-    /** Vereine der zwei obersten Ligen: Name zu Logo, alphabetisch, Favoriten zuerst. */
-    Map<String, String> clubs() {
+    /** Teams der passenden Spiele: Name zu Logo, alphabetisch, Favoriten zuerst. */
+    Map<String, String> clubs(Predicate<Item> filter) {
         Map<String, String> all = new TreeMap<>();
         for (Item i : items.values()) {
-            if (!i.isTop()) continue;
+            if (!filter.test(i)) continue;
             all.put(i.home, i.homeLogo);
             all.put(i.away, i.awayLogo);
         }

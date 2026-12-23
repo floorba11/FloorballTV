@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -12,6 +14,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextClock;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -25,10 +28,11 @@ import java.util.function.Predicate;
  * Videos, unten Reihen. Die Fernbedienung wird hier ganz selbst ausgewertet.
  */
 final class HomeScreen extends FrameLayout {
-    private static final String START = "Start", LEAGUES = "Ligen", FAVORITES = "Favoriten", SEARCH = "Suche", MORE = "Mehr";
-    private static final String[] TABS = {START, LEAGUES, FAVORITES, SEARCH, MORE};
+    private static final String START = "Start", WORLD = "IFF", LEAGUES = "Ligen", FAVORITES = "Favoriten", SEARCH = "Suche", MORE = "Mehr";
+    private static final String[] TABS = {START, LEAGUES, WORLD, FAVORITES, SEARCH, MORE};
     private static final String[] KEYS = {"ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "ÄÖÜ0123456789"};
-    private static final int HERO = 262, ROW_ITEMS = 24, CLUBS_PER_ROW = 7;
+    private static final int HERO = 262, ROW_ITEMS = 24, CLUBS_PER_ROW = 7, SLIDES = 6;
+    private static final long SLIDE_MS = 8000;
 
     private final Activity activity;
     private final Ui ui;
@@ -38,10 +42,12 @@ final class HomeScreen extends FrameLayout {
     private final ScrollView scroll;
     private final ImageView backdrop;
     private final TextView heroBadge, heroTitle, heroInfo, heroHint;
-    private final LinearLayout heroLogos;
+    private final LinearLayout heroLogos, heroMarks, heroTeams, dots;
+    private final FrameLayout stage;
     private final List<Row> rows = new ArrayList<>();
     private final List<View> moreTiles = new ArrayList<>();
-    private final Runnable loadBackdrop = this::loadBackdrop;
+    private final Runnable loadBackdrop = this::loadBackdrop, nextSlide = this::nextSlide;
+    private int slide;
     private String tab = START, league, query = "", status = "Videos werden geladen …";
     private Item hero;
 
@@ -55,7 +61,13 @@ final class HomeScreen extends FrameLayout {
 
         backdrop = new ImageView(a);
         backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        addView(backdrop, new LayoutParams(ui.dp(640), ui.dp(360), Gravity.TOP | Gravity.END));
+        heroTeams = new LinearLayout(a); // statt des Fotos: Teamfarben mit grossen Logos
+        heroTeams.setGravity(Gravity.CENTER);
+        heroTeams.setPadding(ui.dp(150), ui.dp(20), 0, ui.dp(70));
+        stage = new FrameLayout(a);
+        stage.addView(heroTeams, new LayoutParams(Ui.FILL, Ui.FILL));
+        stage.addView(backdrop, new LayoutParams(Ui.FILL, Ui.FILL));
+        addView(stage, new LayoutParams(ui.dp(640), ui.dp(360), Gravity.TOP | Gravity.END));
         addView(shade(GradientDrawable.Orientation.LEFT_RIGHT), new LayoutParams(ui.dp(640), ui.dp(361), Gravity.TOP | Gravity.END));
         addView(shade(GradientDrawable.Orientation.BOTTOM_TOP), new LayoutParams(Ui.FILL, ui.dp(361)));
 
@@ -63,10 +75,14 @@ final class HomeScreen extends FrameLayout {
         text.setOrientation(LinearLayout.VERTICAL);
         text.setGravity(Gravity.BOTTOM);
         text.setPadding(ui.dp(Row.SIDE), 0, 0, ui.dp(10));
+        LinearLayout badges = new LinearLayout(a);
+        text.addView(badges);
         heroBadge = ui.text("", 10, Color.WHITE, true);
         heroBadge.setPadding(ui.dp(7), ui.dp(3), ui.dp(7), ui.dp(3));
         heroBadge.setLetterSpacing(0.06f);
-        text.addView(heroBadge, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+        badges.addView(heroBadge, new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
+        heroMarks = new LinearLayout(a);
+        badges.addView(heroMarks);
         heroLogos = new LinearLayout(a);
         heroLogos.setPadding(0, ui.dp(8), 0, 0);
         text.addView(heroLogos);
@@ -81,6 +97,10 @@ final class HomeScreen extends FrameLayout {
         heroHint = ui.text("", 12, Ui.GREY, false);
         heroHint.setPadding(0, ui.dp(4), 0, 0);
         text.addView(heroHint);
+        dots = new LinearLayout(a);
+        LayoutParams dp = new LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.END);
+        dp.setMargins(0, ui.dp(HERO - 22), ui.dp(Row.SIDE), 0);
+        addView(dots, dp);
         addView(text, new LayoutParams(Ui.FILL, ui.dp(HERO)));
 
         content = new LinearLayout(a);
@@ -109,6 +129,22 @@ final class HomeScreen extends FrameLayout {
         LayoutParams tp = new LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         tp.topMargin = ui.dp(16);
         addView(tabs, tp);
+        SpannableString name = new SpannableString("UNIHOCKEY TV");
+        name.setSpan(new ForegroundColorSpan(Ui.RED), 10, 12, 0);
+        TextView brand = ui.text("", 13, Color.WHITE, true);
+        brand.setText(name);
+        brand.setLetterSpacing(0.08f);
+        LayoutParams bp = new LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.START);
+        bp.setMargins(ui.dp(Row.SIDE), ui.dp(30), 0, 0);
+        addView(brand, bp);
+        TextClock clock = new TextClock(a);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("HH:mm");
+        clock.setTextSize(16);
+        clock.setTextColor(Color.WHITE);
+        LayoutParams cp = new LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.END);
+        cp.setMargins(0, ui.dp(28), ui.dp(Row.SIDE), 0);
+        addView(clock, cp);
         build();
         tabs.getChildAt(0).requestFocus();
     }
@@ -245,19 +281,29 @@ final class HomeScreen extends FrameLayout {
         hero = null;
         switch (tab) {
             case START:
-                addVideos("Live und demnächst", library.streams(Item::isTop));
+                addVideos("Live und demnächst", library.streams(i -> i.isTop() || i.iff && i.isLive()), true);
                 if (library.hasFavorites()) {
-                    addVideos("Highlights deiner Favoriten", library.videos(Item.HIGHLIGHT, i -> i.isTop() && library.isFavorite(i)));
+                    addVideos("Highlights deiner Favoriten", library.videos(Item.HIGHLIGHT, i -> (i.isTop() || i.iff) && library.isFavorite(i)));
                 }
                 addVideos("Highlights", library.videos(Item.HIGHLIGHT, Item::isTop));
+                addVideos("International (IFF)", Library.concat(library.streams(i -> i.iff && !i.isLive()),
+                        library.videos(Item.HIGHLIGHT, i -> i.iff)));
                 addVideos("Wiederholungen", library.videos(Item.REPLAY, Item::isTop));
+                break;
+            case WORLD:
+                addVideos("Live und demnächst", library.streams(i -> i.iff), true);
+                for (String name : library.tournaments()) {
+                    addVideos(name + ": Highlights", library.videos(Item.HIGHLIGHT, i -> i.iff && i.league.equals(name)));
+                    addVideos(name + ": Ganze Spiele", library.videos(Item.REPLAY, i -> i.iff && i.league.equals(name)));
+                }
                 break;
             case LEAGUES:
                 buildLeagues();
                 break;
             case FAVORITES:
-                addAll(i -> i.isTop() && library.isFavorite(i));
-                buildClubs();
+                addAll(i -> (i.isTop() || i.iff) && library.isFavorite(i));
+                buildClubs("Teams auswählen", Item::isTop);
+                buildClubs("Internationale Teams auswählen", i -> i.iff);
                 break;
             case SEARCH:
                 buildKeyboard();
@@ -288,11 +334,11 @@ final class HomeScreen extends FrameLayout {
         addAll(i -> i.league.equals(league));
     }
 
-    private void buildClubs() {
+    private void buildClubs(String title, Predicate<Item> filter) {
         Row row = null;
-        for (Map.Entry<String, String> club : library.clubs().entrySet()) {
+        for (Map.Entry<String, String> club : library.clubs(filter).entrySet()) {
             if (row == null || row.count() == CLUBS_PER_ROW) {
-                row = row(row == null ? "Teams auswählen" : "", true);
+                row = row(row == null ? title : "", true);
             }
             String name = club.getKey();
             View v = ui.club(name, club.getValue(), library.isFavorite(name));
@@ -341,16 +387,19 @@ final class HomeScreen extends FrameLayout {
         addVideos("Wiederholungen", library.videos(Item.REPLAY, filter));
     }
 
-    private void addVideos(String title, List<Item> items) {
+    private void addVideos(String title, List<Item> items) { addVideos(title, items, false); }
+
+    private void addVideos(String title, List<Item> items, boolean large) {
         if (items.isEmpty()) return;
         Row r = row(title, false);
         for (Item i : items.subList(0, Math.min(ROW_ITEMS, items.size()))) {
-            View card = ui.card(i, library.isFavorite(i));
+            View card = ui.card(i, library.isFavorite(i), large);
             card.setTag(i.key());
             View.OnFocusChangeListener look = card.getOnFocusChangeListener();
-            card.setOnFocusChangeListener((v, on) -> { look.onFocusChange(v, on); if (on) showHero(i); });
+            card.setOnFocusChangeListener((v, on) -> { look.onFocusChange(v, on); if (on) { removeCallbacks(nextSlide); showDots(0, 0); showHero(i); } });
             card.setOnClickListener(v -> {
                 if (i.isUpcoming() || !i.hasStream()) menu(i);
+                else if (i.mayNeedPass() && i.pass().equals(Item.NEEDED)) askPass(i);
                 else if (i.isBreak()) askBreak(i);
                 else play.accept(i);
             });
@@ -364,6 +413,19 @@ final class HomeScreen extends FrameLayout {
         rows.add(r);
         content.addView(r);
         return r;
+    }
+
+    private void askPass(Item i) {
+        new AlertDialog.Builder(activity)
+                .setTitle(i.title())
+                .setMessage("Für dieses Spiel brauchst du einen Pass der IFF. Am einfachsten kaufst du ihn auf dem Handy "
+                        + "in der IFF-App oder auf app.floorball.sport, mit derselben Telefonnummer wie hier.")
+                .setPositiveButton("OK", null)
+                .setNegativeButton("Schon gekauft: abspielen", (d, w) -> {
+                    library.forgetPass(i);
+                    play.accept(i);
+                })
+                .show();
     }
 
     private void askBreak(Item i) {
@@ -394,8 +456,10 @@ final class HomeScreen extends FrameLayout {
         hero = i;
         heroBadge.setVisibility(VISIBLE);
         ui.setBadge(heroBadge, i);
+        heroMarks.removeAllViews();
+        heroMarks.addView(ui.marks(i));
         heroLogos.removeAllViews();
-        for (String url : new String[]{i.homeLogo, i.awayLogo}) {
+        if (!i.image.isEmpty()) for (String url : new String[]{i.homeLogo, i.awayLogo}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38));
             p.rightMargin = ui.dp(10);
             heroLogos.addView(ui.logo(url, 38), p);
@@ -408,25 +472,81 @@ final class HomeScreen extends FrameLayout {
     }
 
     private void loadBackdrop() {
-        backdrop.setImageDrawable(null);
+        clearBackdrop();
         if (hero == null) return;
-        backdrop.setAlpha(0f);
-        Images.into(backdrop, hero.image, ui.dp(640));
-        backdrop.animate().alpha(1f).setDuration(400).start();
+        stage.setAlpha(0f);
+        stage.animate().alpha(1f).setDuration(500).start();
+        if (hero.image.isEmpty()) {
+            ui.teamColors(stage, hero, 0);
+            heroTeams.addView(ui.logo(hero.homeLogo, 128), new LinearLayout.LayoutParams(ui.dp(128), ui.dp(128)));
+            TextView middle = ui.text(hero.isUpcoming() ? hero.clockTime() : hero.score().isEmpty() ? "–" : hero.score(), 40, Color.WHITE, true);
+            middle.setPadding(ui.dp(22), 0, ui.dp(22), 0);
+            heroTeams.addView(middle);
+            heroTeams.addView(ui.logo(hero.awayLogo, 128), new LinearLayout.LayoutParams(ui.dp(128), ui.dp(128)));
+        } else {
+            Images.into(backdrop, hero.image, ui.dp(640));
+            backdrop.setScaleX(1f);
+            backdrop.setScaleY(1f);
+            backdrop.animate().scaleX(1.06f).scaleY(1.06f).setDuration(SLIDE_MS + 1000).start(); // langsamer Zoom
+        }
+    }
+
+    private void clearBackdrop() {
+        backdrop.animate().cancel();
+        backdrop.setTag(null);
+        backdrop.setImageDrawable(null);
+        heroTeams.removeAllViews();
+        stage.setBackground(null);
+    }
+
+    /** Solange oben auf «Start» nichts gewaehlt ist, wechselt der Kopfbereich durch die wichtigsten Videos. */
+    private void nextSlide() {
+        if (!tab.equals(START) || focusedRow() >= 0 || !isShown()) return;
+        slide++;
+        hero = null;
+        showPageHero();
+    }
+
+    private void showDots(int count, int at) {
+        dots.removeAllViews();
+        for (int i = 0; i < count && count > 1; i++) {
+            View v = new View(activity);
+            v.setBackground(ui.shape(i == at ? Color.WHITE : Color.argb(90, 255, 255, 255), 4));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(i == at ? 18 : 6), ui.dp(6));
+            p.leftMargin = ui.dp(6);
+            dots.addView(v, p);
+        }
+    }
+
+    private List<Item> slides() {
+        List<Item> all = new ArrayList<>(library.streams(i -> (i.isTop() || i.iff) && i.isLive() && i.hasStream()));
+        List<Item> next = library.streams(i -> i.isTop() && i.isUpcoming() && i.hasStream());
+        List<Item> world = library.videos(Item.HIGHLIGHT, i -> i.iff);
+        List<Item> latest = library.videos(Item.HIGHLIGHT, Item::isTop);
+        all.addAll(latest.subList(0, Math.min(3, latest.size())));
+        all.addAll(next.subList(0, Math.min(2, next.size())));
+        all.addAll(world.subList(0, Math.min(1, world.size())));
+        return all.subList(0, Math.min(SLIDES, all.size()));
     }
 
     /** Kopfbereich, solange kein Video gewaehlt ist. */
     private void showPageHero() {
         if (focusedRow() >= 0 && hero != null) return;
-        List<Item> best = Library.concat(library.streams(i -> i.isTop() && i.isLive()), library.videos(Item.HIGHLIGHT, Item::isTop));
+        removeCallbacks(nextSlide);
+        List<Item> best = slides();
         if (tab.equals(START) && !best.isEmpty()) {
-            showHero(best.get(0));
+            int at = slide % best.size();
+            showHero(best.get(at));
             heroHint.setText("▼ Videos auswählen");
+            showDots(best.size(), at);
+            postDelayed(nextSlide, SLIDE_MS);
             return;
         }
+        showDots(0, 0);
         hero = null;
         removeCallbacks(loadBackdrop);
-        backdrop.setImageDrawable(null);
+        clearBackdrop();
+        heroMarks.removeAllViews();
         heroBadge.setVisibility(GONE);
         heroLogos.removeAllViews();
         heroHint.setText("");
@@ -434,6 +554,10 @@ final class HomeScreen extends FrameLayout {
             case START:
                 heroTitle.setText("Unihockey TV");
                 heroInfo.setText(status);
+                break;
+            case WORLD:
+                heroTitle.setText("International");
+                heroInfo.setText(rows.isEmpty() ? status : "Turniere der IFF. Highlights sind gratis, ganze Spiele und Livestreams brauchen meist einen Pass.");
                 break;
             case LEAGUES:
                 heroTitle.setText(league == null ? "Ligen" : league);

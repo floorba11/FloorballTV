@@ -2,7 +2,7 @@ name: App bauen
 on:
   push:
     branches: [main]
-    paths-ignore: [kacheln.json, README.md]
+    paths-ignore: [kacheln.json, README.md, app/src/main/assets/turniere.json]
   workflow_dispatch:
 permissions:
   contents: write # fuer das Release

@@ -19,8 +19,9 @@ import android.widget.TextView;
 final class Ui {
     static final int BACKGROUND = Color.rgb(10, 11, 14), GREY = Color.argb(170, 255, 255, 255);
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, FILL = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int CARD = 208, CARD_HEIGHT = 117;
-    private static final int RED = Color.rgb(229, 9, 32), ORANGE = Color.rgb(214, 120, 0), GLASS = Color.argb(38, 255, 255, 255);
+    private static final int CARD = 208, CARD_LARGE = 292;
+    static final int RED = Color.rgb(229, 9, 32), ORANGE = Color.rgb(214, 120, 0), GREEN = Color.rgb(22, 138, 74),
+            GOLD = Color.rgb(245, 190, 60), BLUE = Color.rgb(20, 92, 200), GLASS = Color.argb(38, 255, 255, 255);
 
     private final Context c;
     private final float density;
@@ -44,15 +45,51 @@ final class Ui {
     }
 
     TextView badge(Item i) {
-        TextView t = text("", 10, Color.WHITE, true);
-        t.setLetterSpacing(0.06f);
-        t.setPadding(dp(7), dp(3), dp(7), dp(3));
+        TextView t = chip("", Color.TRANSPARENT, Color.WHITE);
         setBadge(t, i);
         return t;
     }
 
+    private TextView chip(String s, int background, int color) {
+        TextView t = text(s, 10, color, true);
+        t.setLetterSpacing(0.06f);
+        t.setPadding(dp(7), dp(3), dp(7), dp(3));
+        t.setBackground(shape(background, 5));
+        return t;
+    }
+
+    /** «IFF» und der Zustand des Passes; bei Schweizer Spielen leer. */
+    LinearLayout marks(Item i) {
+        LinearLayout box = new LinearLayout(c);
+        if (!i.iff) return box;
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(WRAP, WRAP);
+        p.leftMargin = dp(5);
+        String pass = i.passBadge();
+        if (!pass.isEmpty()) {
+            boolean ok = i.pass().equals(Item.OWNED) || i.pass().equals(Item.FREE);
+            boolean needed = i.pass().equals(Item.NEEDED);
+            box.addView(chip(pass, ok ? GREEN : needed ? GOLD : Color.argb(190, 20, 22, 28), needed ? Color.BLACK : ok ? Color.WHITE : GOLD), p);
+        }
+        box.addView(chip("IFF", BLUE, Color.WHITE), p);
+        return box;
+    }
+
+    /** Verlauf aus den Farben der zwei Teams; bis die Logos geladen sind, neutral. */
+    void teamColors(View v, Item i, int radius) {
+        int[] colors = {Images.NEUTRAL, Color.rgb(20, 23, 31)};
+        Runnable paint = () -> {
+            int dark = Color.rgb(16, 18, 24);
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{colors[0], dark, colors[1]});
+            g.setCornerRadius(dp(radius));
+            v.setBackground(g);
+        };
+        paint.run();
+        Images.color(i.homeLogo, dp(60), color -> { colors[0] = color; paint.run(); });
+        Images.color(i.awayLogo, dp(60), color -> { colors[1] = color; paint.run(); });
+    }
+
     void setBadge(TextView t, Item i) {
-        t.setText(i.badge());
+        t.setText((i.isLive() && !i.isBreak() && i.hasStream() ? "●  " : "") + i.badge());
         t.setBackground(shape(i.isBreak() ? ORANGE : i.isLive() && i.hasStream() ? RED : Color.argb(170, 20, 22, 28), 5));
     }
 
@@ -68,28 +105,28 @@ final class Ui {
     }
 
     /** Videokarte: Bild oder Logos, darunter Begegnung und Datum. */
-    View card(Item i, boolean favorite) {
+    View card(Item i, boolean favorite, boolean large) {
+        int width = large ? CARD_LARGE : CARD, height = width * 9 / 16, logo = large ? 82 : 60;
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClipChildren(false);
 
         FrameLayout picture = new FrameLayout(c);
         round(picture, 10);
-        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(44, 52, 68), Color.rgb(20, 23, 31)});
-        picture.setBackground(back);
+        teamColors(picture, i, 10);
         LinearLayout logos = new LinearLayout(c);
         logos.setGravity(Gravity.CENTER);
-        logos.addView(logo(i.homeLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
+        logos.addView(logo(i.homeLogo, logo), new LinearLayout.LayoutParams(dp(logo), dp(logo)));
         boolean score = i.isLive() && !i.score().isEmpty();
-        TextView versus = text(score ? i.score() : "–", score ? 26 : 20, score ? Color.WHITE : GREY, score);
+        TextView versus = text(score ? i.score() : i.isUpcoming() ? i.clockTime() : "–",
+                (score ? 26 : 18) + (large ? 6 : 0), score || i.isUpcoming() ? Color.WHITE : GREY, true);
         versus.setPadding(dp(12), 0, dp(12), 0);
         logos.addView(versus);
-        logos.addView(logo(i.awayLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
+        logos.addView(logo(i.awayLogo, logo), new LinearLayout.LayoutParams(dp(logo), dp(logo)));
         picture.addView(logos, new FrameLayout.LayoutParams(FILL, FILL));
         ImageView image = new ImageView(c);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Images.into(image, i.image, dp(CARD));
+        Images.into(image, i.image, dp(width));
         picture.addView(image, new FrameLayout.LayoutParams(FILL, FILL));
         if (i.isLive() || i.isUpcoming()) {
             TextView badge = badge(i);
@@ -98,17 +135,25 @@ final class Ui {
             p.setMargins(dp(8), dp(8), 0, 0);
             picture.addView(badge, p);
         }
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(WRAP, WRAP, large ? Gravity.TOP | Gravity.END : Gravity.BOTTOM | Gravity.END);
+        mp.setMargins(0, dp(8), dp(8), dp(8));
+        picture.addView(marks(i), mp);
+        if (i.progress() > 0) {
+            View played = new View(c);
+            played.setBackgroundColor(i.isBreak() ? ORANGE : RED);
+            picture.addView(played, new FrameLayout.LayoutParams(Math.round(dp(width) * i.progress()), dp(4), Gravity.BOTTOM));
+        }
         View frame = new View(c);
         picture.addView(frame, new FrameLayout.LayoutParams(FILL, FILL));
-        card.addView(picture, new LinearLayout.LayoutParams(FILL, dp(CARD_HEIGHT)));
+        card.addView(picture, new LinearLayout.LayoutParams(FILL, dp(height)));
 
-        TextView title = text((favorite ? "★ " : "") + i.title(), 13, Color.WHITE, true);
+        TextView title = text((favorite ? "★ " : "") + i.title(), large ? 15 : 13, Color.WHITE, true);
         title.setPadding(dp(2), dp(8), 0, 0);
         TextView info = text(i.league + (!i.hasStream() ? "  ·  ohne Livestream" : i.isUpcoming() || i.isLive() ? "" : "  ·  " + i.date()), 11.5f, GREY, false);
         info.setPadding(dp(2), dp(1), 0, 0);
         card.addView(title);
         card.addView(info);
-        focusable(card, dp(CARD), 7, 1.07f, on -> {
+        focusable(card, dp(width), 7, 1.07f, on -> {
             frame.setBackground(on ? stroke(10) : null);
             picture.setElevation(on ? dp(12) : 0);
         });

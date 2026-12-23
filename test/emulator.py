@@ -85,7 +85,7 @@ def mediathek():
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(6); shot("1-laden")
     media, start = [], time.time()
     kinds = collections.Counter()
-    while time.time() - start < 150 and not kinds["wiederholung"]:
+    while time.time() - start < 240 and (not kinds["wiederholung"] or not any(i["art"] == "wiederholung" and not i.get("iff") for i in media)):
         time.sleep(3)
         prefs = sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml")
         m = re.search(r'name="medien">(.*?)</string>', prefs)
@@ -97,6 +97,11 @@ def mediathek():
         return name.replace("Lidl Unihockey Prime League Men", "L-UPL Männer").replace("Nationalliga B", "NLB")
 
     TOP = ["L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen"]
+    welt = collections.Counter((i["liga"], i["art"]) for i in media if i.get("iff"))
+    print("INFO: IFF", dict(welt), flush=True)
+    check("IFF Highlights und Wiederholungen der WM", welt["WM Männer 2026", "highlight"] >= 8 and welt["WM Männer 2026", "wiederholung"] >= 8)
+    check("IFF kommende Spiele", welt["Champions Cup 2027", "geplant"] >= 2)
+    media = [i for i in media if not i.get("iff")]
     top = collections.Counter((kurz(i), i["art"], i.get("stream")) for i in media if kurz(i) in TOP)
     for k, v in sorted(top.items(), key=str):
         print("INFO: oberste Ligen", k, v)
@@ -116,6 +121,9 @@ def mediathek():
     # Ligen
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=2); shot("5-ligen")
     # Favoriten: ersten Verein waehlen
+    key("BACK", "DPAD_RIGHT", wait=2); shot("5b-iff"); t = texts()
+    check("IFF gekennzeichnet", "IFF" in t and "WM Männer 2026: Highlights" in t, t[:300])
+    key("DPAD_DOWN", wait=2); key("DPAD_DOWN", "DPAD_DOWN", wait=2); shot("5c-iff-spiele")
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_CENTER", wait=2); shot("6-favoriten")
     check("Favorit gespeichert", 'name="favoriten"' in sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))
     # Suche nach «CH»: C ist zwei rechts von A, H fuenf weiter
@@ -134,12 +142,17 @@ def livescore():
     now = int(time.time() * 1000)
 
     def spiel(nr, heim, minute, ende, laeuft, stream, **mehr):
-        return dict(spiel=nr, medium=0, live=False, liga="L-UPL Männer", zeit=now - 3600_000, heim=heim, gast="Gast " + str(nr),
+        return dict(spiel=nr, medium=0, live=False, liga="L-UPL Männer", zeit=now - 3600_000, heim=heim, gast="Gast " + str(nr % 1000),
                     heimLogo="", gastLogo="", heimTore="3", gastTore="2", bild="", stream=stream, art="geplant", status=2,
-                    uhr=minute * 60, uhrMax=ende * 60, uhrLaeuft=laeuft, uhrZeit=now, **mehr)
+                    uhr=minute * 60, uhrMax=ende * 60, uhrLaeuft=laeuft, uhrZeit=now) | mehr
+
+    def iff(nr, heim, zustand):
+        return spiel(nr, heim, 0, 0, False, True, liga="WM Männer 2026", iff=True, zeit=now + 7200_000 + nr % 10, status=1,
+                     heimTore="", gastTore="", **{"pass": zustand, "passZeit": now})
 
     fake = [spiel(110138, "Beendet", 0, 0, False, True), spiel(999000001, "Pausierend", 20, 60, False, True),
-            spiel(999000002, "Laufend", 34, 60, True, True), spiel(999000003, "Streamlos", 10, 60, True, False)]
+            spiel(999000002, "Laufend", 34, 60, True, True), spiel(999000003, "Streamlos", 10, 60, True, False),
+            iff(999000004, "Sweden", "da"), iff(999000005, "Switzerland", "noetig"), iff(999000006, "Latvia", "gratis"), iff(999000007, "Finland", "")]
     prefs = "<map><string name=\"medien\">" + html.escape(json.dumps(fake)) + "</string></map>"
     open("prefs.xml", "w").write(prefs)
     adb("push", "prefs.xml", "/data/local/tmp/prefs.xml")
@@ -161,6 +174,8 @@ def livescore():
     check("Beendetes Spiel verschwindet", "Beendet –" not in t and "Laufend –" in t, t[:200])
     key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=1.5); t = texts(); shot("16-pause-frage")
     check("Frage bei Pause", "gerade Pause" in t, t[:200])
+    key("BACK", "BACK", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5); t = texts(); shot("17-paesse")
+    check("Paesse gekennzeichnet", all(x in t for x in ["PASS ✓", "PASS NÖTIG", "GRATIS", "MIT PASS", "Schweden", "IFF"]), t[:500])
 
 
 def player():

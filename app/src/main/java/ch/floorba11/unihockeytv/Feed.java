@@ -20,7 +20,7 @@ import org.json.JSONTokener;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Laedt die Mediathek von Swiss Unihockey ueber eine verdeckte Webseite, Seite um Seite. */
+/** Laedt die Mediatheken von Swiss Unihockey und IFF ueber eine verdeckte Webseite, Seite um Seite. */
 final class Feed {
     interface Listener {
         /** Neue Videos einer Art; league nur, wenn die Liste von der Seite dieser Liga stammt. */
@@ -29,23 +29,21 @@ final class Feed {
         void finished(boolean anything);
     }
 
-    private static final String SITE = "https://myapp.swissunihockey.ch", ALL = "/league-organizer/1";
+    private static final String ALL = "/league-organizer/1";
     /** Nummern der Ligaseiten in der Saison 2026/27, in der Reihenfolge von Library.TOP. Wechseln jede Saison. */
     private static final int[] LEAGUE_IDS = {9380, 9534, 9392, 9540};
-    /** Adresse, Art, Liga. Das Wichtigste zuerst; die uebrigen Ligen (fuer Ligen und Suche) am Schluss. */
-    private static final List<String[]> PAGES = new ArrayList<>();
-    static {
-        PAGES.add(new String[]{ALL + "/play", Item.LIVE, null});
-        for (int i = 0; i < LEAGUE_IDS.length; i++) {
-            String path = "/league/" + LEAGUE_IDS[i], league = Library.TOP.get(i);
-            PAGES.add(new String[]{path + "/fixtures", Item.PLANNED, league});
-            PAGES.add(new String[]{path + "/highlights", Item.HIGHLIGHT, league});
+    /** Eine Seite der Mediathek; league = null, wenn dort alle Ligen gemischt sind. */
+    private static final class Page {
+        final String site, path, kind, league;
+
+        Page(String site, String path, String kind, String league) {
+            this.site = site;
+            this.path = path;
+            this.kind = kind;
+            this.league = league;
         }
-        PAGES.add(new String[]{ALL, Item.LIVE, null});
-        PAGES.add(new String[]{ALL + "/planned", Item.PLANNED, null});
-        PAGES.add(new String[]{ALL + "/highlights", Item.HIGHLIGHT, null});
-        PAGES.add(new String[]{ALL + "/replays", Item.REPLAY, null});
     }
+
     private static final long POLL_MS = 500;
     /** Leere Seiten nach 12 s aufgeben; fertig, wenn 2 s lang nichts mehr dazukommt. */
     private static final int MAX_EMPTY = 24, SETTLED = 4, MAX_POLLS = 80;
@@ -57,6 +55,7 @@ final class Feed {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final String script;
     private final List<Item> live = new ArrayList<>();
+    private List<Page> pages = new ArrayList<>();
     private WebView web;
     private int page, polls, unchanged, limit;
     private boolean anything, ready;
@@ -69,9 +68,33 @@ final class Feed {
         script = Assets.read(activity, "medien.js");
     }
 
+    /** Das Wichtigste zuerst; die uebrigen Ligen (fuer Ligen und Suche) am Schluss. */
+    private static List<Page> pages(List<Tournament> tournaments) {
+        List<Page> all = new ArrayList<>();
+        all.add(new Page(Item.SWISS, ALL + "/play", Item.LIVE, null));
+        for (int i = 0; i < LEAGUE_IDS.length; i++) {
+            String path = "/league/" + LEAGUE_IDS[i], league = Library.TOP.get(i);
+            all.add(new Page(Item.SWISS, path + "/fixtures", Item.PLANNED, league));
+            all.add(new Page(Item.SWISS, path + "/highlights", Item.HIGHLIGHT, league));
+        }
+        all.add(new Page(Item.SWISS, ALL, Item.LIVE, null));
+        for (Tournament t : tournaments) {
+            String path = "/league-organizer/" + t.id;
+            if (t.hasFixtures()) all.add(new Page(Item.IFF, path + "/games", Item.PLANNED, t.name));
+            if (!t.hasVideos()) continue;
+            all.add(new Page(Item.IFF, path + "/highlights", Item.HIGHLIGHT, t.name));
+            all.add(new Page(Item.IFF, path + "/replays", Item.REPLAY, t.name));
+        }
+        all.add(new Page(Item.SWISS, ALL + "/planned", Item.PLANNED, null));
+        all.add(new Page(Item.SWISS, ALL + "/highlights", Item.HIGHLIGHT, null));
+        all.add(new Page(Item.SWISS, ALL + "/replays", Item.REPLAY, null));
+        return all;
+    }
+
     /** limit: so viele Videos pro Seite genuegen. */
-    void load(int limit) {
+    void load(int limit, List<Tournament> tournaments) {
         if (web != null) return;
+        pages = pages(tournaments);
         this.limit = limit;
         anything = false;
         live.clear();
@@ -116,38 +139,39 @@ final class Feed {
         page = index;
         polls = unchanged = 0;
         current = new ArrayList<>();
-        String path = PAGES.get(page)[0];
+        Page p = pages.get(page);
+        String path = p.path;
         handler.postDelayed(this::poll, POLL_MS);
-        if (page == 0) {
-            web.loadUrl(SITE + path);
+        if (page == 0 || !p.site.equals(pages.get(page - 1).site)) {
+            web.loadUrl(p.site + path);
             return;
         }
         // Innerhalb der Webseite wechseln ist viel schneller, als sie jedes Mal neu zu laden.
         web.evaluateJavascript("(function(){try{window.next.router.push('" + path + "');return true}catch(e){return false}})()",
-                moved -> { if (web != null && !"true".equals(moved)) web.loadUrl(SITE + path); });
+                moved -> { if (web != null && !"true".equals(moved)) web.loadUrl(p.site + path); });
     }
 
     private void poll() {
         WebView asked = web;
-        String path = PAGES.get(page)[0];
-        web.evaluateJavascript("location.pathname === '" + path + "' ? " + script.trim().replaceAll(";$", "") + " : null", value -> {
+        String site = pages.get(page).site, path = pages.get(page).path;
+        web.evaluateJavascript("location.href.indexOf('" + site + path + "') === 0 && location.pathname === '" + path + "' ? " + script.trim().replaceAll(";$", "") + " : null", value -> {
             if (web == null || web != asked) return;
             List<Item> found = read(value);
             if (current.isEmpty() && !found.isEmpty() && !isLivePage()) {
-                listener.loaded(PAGES.get(page)[1], PAGES.get(page)[2], found); // die ersten sofort zeigen
+                listener.loaded(pages.get(page).kind, pages.get(page).league, found); // die ersten sofort zeigen
             }
             unchanged = ready && found.size() == current.size() ? unchanged + 1 : 0;
             current = found;
-            boolean enough = !isLivePage() && found.size() >= (PAGES.get(page)[2] == null ? OTHERS * limit : limit);
-            if (++polls == MAX_EMPTY && !ready && !path.equals(web.getUrl() == null ? "" : web.getUrl().replace(SITE, ""))) {
-                web.loadUrl(SITE + path); // der schnelle Wechsel hat nicht geklappt
+            boolean enough = !isLivePage() && found.size() >= (pages.get(page).league == null ? OTHERS * limit : limit);
+            if (++polls == MAX_EMPTY && !ready && !path.equals(web.getUrl() == null ? "" : web.getUrl().replace(site, ""))) {
+                web.loadUrl(site + path); // der schnelle Wechsel hat nicht geklappt
             }
             if (unchanged >= SETTLED || enough || polls >= (ready ? MAX_POLLS : 2 * MAX_EMPTY)) done();
             else handler.postDelayed(this::poll, POLL_MS);
         });
     }
 
-    private boolean isLivePage() { return PAGES.get(page)[1].equals(Item.LIVE); }
+    private boolean isLivePage() { return pages.get(page).kind.equals(Item.LIVE); }
 
     private void done() {
         anything |= ready;
@@ -155,9 +179,9 @@ final class Feed {
             for (Item i : current) if (i.kind.equals(Item.LIVE)) live.add(i);
             listener.loaded(Item.LIVE, null, live);
         } else if (!current.isEmpty()) {
-            listener.loaded(PAGES.get(page)[1], PAGES.get(page)[2], current);
+            listener.loaded(pages.get(page).kind, pages.get(page).league, current);
         }
-        if (page + 1 < PAGES.size()) {
+        if (page + 1 < pages.size()) {
             open(page + 1);
         } else {
             stop();
@@ -176,10 +200,11 @@ final class Feed {
             JSONArray a = answer.getJSONArray("liste");
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                String league = PAGES.get(page)[2];
+                String league = pages.get(page).league;
                 if (league != null) o.put("liga", league); // auf den Ligaseiten fehlt sie bei den Highlights
+                if (pages.get(page).site.equals(Item.IFF)) o.put("iff", true);
                 // Auf den Startseiten zaehlen nur laufende Streams, darum dort keine Art.
-                list.add(new Item(o, isLivePage() ? "" : PAGES.get(page)[1]));
+                list.add(new Item(o, isLivePage() ? "" : pages.get(page).kind));
             }
         } catch (JSONException e) {
             Log.w("UnihockeyTV", "Mediathek nicht lesbar", e);

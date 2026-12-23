@@ -32,7 +32,7 @@
     });
   }
 
-  var fixtures = /\/fixtures$/.test(location.pathname);
+  var fixtures = /\/(fixtures|games)$/.test(location.pathname);
 
   while (stack.length) {
     var n = stack.pop(), p = n.memoizedProps;
@@ -43,7 +43,8 @@
         [].concat(p[k]).forEach(function (g) {
           if (!g || !g.GameID || !g.GameTime || !g.HomeTeamClubName) return;
           ready = true;
-          if (!g.Cancelled && !g.Postponed) game(g, false, '');
+          // Vor der Auslosung stehen Platzhalter ohne Teams im Spielplan; beendete Spiele gehoeren nicht hierher.
+          if (!g.Cancelled && !g.Postponed && g.GameStatusID !== 3 && g.HomeTeamClubName !== g.AwayTeamClubName) game(g, false, '');
         });
       });
       continue;

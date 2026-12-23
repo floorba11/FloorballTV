@@ -9,6 +9,11 @@ Laufende Spiele zeigen Resultat, Spielminute und «PAUSE»; Spiele in der Pause 
 Videos laufen im eigenen Player: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten: schneller),
 runter = technische Angaben, hoch = Webseite, Zurück = Übersicht. Klappt das nicht, übernimmt die Webseite.
 Start und Favoriten zeigen nur L-UPL und NLB, alle anderen Ligen stehen unter Ligen und Suche.
+Der Reiter IFF zeigt die internationalen Turniere. Kennzeichen: «PASS NÖTIG» (gelb), «PASS ✓» und «GRATIS» (grün),
+«MIT PASS» = noch nicht geprüft oder nicht angemeldet. Highlights der IFF sind gratis.
+
+**Neues IFF-Turnier eintragen:** auf GitHub in `app/src/main/assets/turniere.json` eine Zeile ergänzen. Die Nummer steht in
+der Adresse des Turniers (`app.floorball.sport/league-organizer/217`). Die App übernimmt es ohne Update.
 
 **Woher die Videos kommen:** aus der Mediathek von Swiss Unihockey (`myapp.swissunihockey.ch`). `Feed.java` öffnet
 sie verdeckt, `app/src/main/assets/medien.js` liest die Liste, `player.js` startet das Video. Baut Swiss Unihockey

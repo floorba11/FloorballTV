@@ -22,9 +22,8 @@ import java.util.List;
 final class LiveScores {
     interface Listener { void scoresChanged(); }
 
-    private static final String SITE = "https://myapp.swissunihockey.ch";
     private static final long POLL_MS = 500, PAUSE_MS = 20_000;
-    private static final int MAX_POLLS = 40;
+    private static final int MAX_POLLS = 40, PASS_POLLS = 12; // so lange auf die Angaben zum Pass warten
 
     private final Activity activity;
     private final FrameLayout holder;
@@ -32,10 +31,11 @@ final class LiveScores {
     private final Listener listener;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final String script;
-    private List<Integer> games = new ArrayList<>();
+    private List<Item> games = new ArrayList<>();
     private Runnable afterFirstRound;
     private WebView web;
-    private int index, polls;
+    private int index, polls, sincePage;
+    private String site = "";
 
     LiveScores(Activity activity, FrameLayout holder, Library library, Listener listener) {
         this.activity = activity;
@@ -66,6 +66,8 @@ final class LiveScores {
 
     private void round() {
         games = library.currentGames();
+        // Der erste Durchgang soll schnell sein; die Paesse kommen danach.
+        if (afterFirstRound == null) games.addAll(library.gamesWithoutPassInfo());
         index = 0;
         if (games.isEmpty()) roundDone();
         else next();
@@ -88,15 +90,18 @@ final class LiveScores {
             roundDone();
             return;
         }
-        polls = 0;
-        String path = "/game-view/" + games.get(index);
-        if (web == null) {
-            open();
-            web.loadUrl(SITE + path);
+        polls = sincePage = 0;
+        Item game = games.get(index);
+        String url = game.gameUrl(), path = url.replaceFirst("^https://[^/]+", "");
+        boolean sameSite = url.startsWith(site) && !site.isEmpty();
+        site = game.iff ? Item.IFF : Item.SWISS;
+        if (web == null || !sameSite) {
+            if (web == null) open();
+            web.loadUrl(url);
         } else {
             WebView asked = web;
             web.evaluateJavascript("(function(){try{window.next.router.push('" + path + "');return true}catch(e){return false}})()",
-                    moved -> { if (web == asked && web != null && !"true".equals(moved)) web.loadUrl(SITE + path); });
+                    moved -> { if (web == asked && web != null && !"true".equals(moved)) web.loadUrl(url); });
         }
         handler.postDelayed(this::poll, POLL_MS);
     }
@@ -104,16 +109,20 @@ final class LiveScores {
     private void poll() {
         WebView asked = web;
         if (asked == null) return;
-        int game = games.get(index);
-        asked.evaluateJavascript(script.replace("%SPIEL%", String.valueOf(game)), value -> {
+        Item game = games.get(index);
+        asked.evaluateJavascript(script.replace("%SPIEL%", String.valueOf(game.json.optInt("spiel"))), value -> {
             if (web != asked) return;
             try {
                 Object text = new JSONTokener(value).nextValue();
                 if (text instanceof String && !((String) text).isEmpty()) {
-                    Log.i("UnihockeyTV", "Spielstand " + game + ": " + text);
-                    library.score(game, new JSONObject((String) text));
-                    listener.scoresChanged();
-                    polls = MAX_POLLS;
+                    JSONObject state = new JSONObject((String) text);
+                    boolean complete = !game.mayNeedPass() || state.getJSONObject("paesse").length() > 0;
+                    if (complete || ++sincePage >= PASS_POLLS) {
+                        Log.i("UnihockeyTV", "Spielstand " + game.json.optInt("spiel") + ": " + text);
+                        library.score(game, state);
+                        listener.scoresChanged();
+                        polls = MAX_POLLS;
+                    }
                 }
             } catch (JSONException e) {
                 Log.w("UnihockeyTV", "Spielstand nicht lesbar", e);
@@ -121,6 +130,8 @@ final class LiveScores {
             if (++polls < MAX_POLLS) {
                 handler.postDelayed(this::poll, POLL_MS);
             } else {
+                // Nichts gefunden: als geprueft merken, sonst kaeme das Spiel jede Runde wieder.
+                if (polls == MAX_POLLS && !game.isPassChecked(PAUSE_MS)) library.passUnknown(game);
                 index++;
                 next();
             }

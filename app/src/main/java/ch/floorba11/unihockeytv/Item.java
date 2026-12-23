@@ -13,7 +13,9 @@ import java.util.regex.Pattern;
 /** Ein Video der Mediathek: Livestream (laufend oder geplant), Highlight oder Wiederholung. */
 final class Item {
     static final String PLANNED = "geplant", HIGHLIGHT = "highlight", REPLAY = "wiederholung", LIVE = "live";
-    private static final String SITE = "https://myapp.swissunihockey.ch/game-view/";
+    static final String SWISS = "https://myapp.swissunihockey.ch", IFF = "https://app.floorball.sport";
+    /** Zustand des Passes: noch nicht geprueft, gratis, gekauft oder zu kaufen. */
+    static final String UNKNOWN = "", FREE = "gratis", OWNED = "da", NEEDED = "noetig";
     private static final Pattern FILE = Pattern.compile("([\\w.-]+)(\\?.*)?$");
     private static final long GAME_MS = 180 * 60 * 1000;
     private static final int PERIOD_S = 20 * 60, FINISHED = 3;
@@ -21,13 +23,15 @@ final class Item {
     final JSONObject json;
     final String kind, league, home, away, homeLogo, awayLogo, image;
     final long time;
+    final boolean iff;
 
     Item(JSONObject o, String kind) {
         json = o;
         this.kind = o.optBoolean("live") ? LIVE : kind;
         league = leagueName(o.optString("liga"));
-        home = o.optString("heim");
-        away = o.optString("gast");
+        iff = o.optBoolean("iff");
+        home = iff ? Countries.german(o.optString("heim")) : o.optString("heim");
+        away = iff ? Countries.german(o.optString("gast")) : o.optString("gast");
         homeLogo = o.optString("heimLogo");
         awayLogo = o.optString("gastLogo");
         time = o.optLong("zeit");
@@ -40,7 +44,19 @@ final class Item {
         }
     }
 
-    String key() { return kind + json.optInt("spiel") + "/" + json.optInt("medium"); }
+    String key() { return kind + (iff ? "iff" : "") + json.optInt("spiel") + "/" + json.optInt("medium"); }
+
+    /** Nummern kommen auf beiden Seiten vor, darum gehoert die Seite dazu. */
+    boolean sameGame(Item o) { return iff == o.iff && json.optInt("spiel") == o.json.optInt("spiel"); }
+
+    String gameUrl() { return (iff ? IFF : SWISS) + "/game-view/" + json.optInt("spiel"); }
+
+    /** Bei der IFF braucht man fuer Livestreams und Wiederholungen meist einen Pass, Highlights sind gratis. */
+    boolean mayNeedPass() { return iff && !kind.equals(HIGHLIGHT) && hasStream(); }
+
+    String pass() { return json.optString("pass"); }
+
+    boolean isPassChecked(long maxAge) { return System.currentTimeMillis() - json.optLong("passZeit") < maxAge; }
 
     /** Die zwei obersten Ligen: nur sie erscheinen auf Start und bei den Favoriten. */
     boolean isTop() { return Library.TOP.contains(league); }
@@ -90,6 +106,23 @@ final class Item {
         return (hasStream() ? "LIVE" : "LÄUFT") + (s > 0 ? "  " + s / 60 + "'" : "");
     }
 
+    /** Anteil der gespielten Zeit, 0 bis 1. */
+    float progress() { return isLive() ? Math.min(1, clock() / (3f * PERIOD_S)) : 0; }
+
+    /** «19:00» */
+    String clockTime() { return new SimpleDateFormat("HH:mm", Locale.GERMAN).format(new Date(time)); }
+
+    /** Kennzeichen fuer den Pass der IFF; leer, wenn es keinen braucht. */
+    String passBadge() {
+        if (!mayNeedPass()) return "";
+        switch (pass()) {
+            case FREE: return "GRATIS";
+            case OWNED: return "PASS ✓";
+            case NEEDED: return "PASS NÖTIG";
+            default: return "MIT PASS";
+        }
+    }
+
     String title() { return home + " – " + away; }
 
     String score() {
@@ -106,7 +139,7 @@ final class Item {
     String date() {
         Calendar day = Calendar.getInstance(), now = Calendar.getInstance();
         day.setTimeInMillis(time);
-        String clock = new SimpleDateFormat("HH:mm", Locale.GERMAN).format(new Date(time));
+        String clock = clockTime();
         if (sameDay(day, now)) return "Heute " + clock;
         now.add(Calendar.DAY_OF_YEAR, 1);
         if (sameDay(day, now)) return "Morgen " + clock;
@@ -116,7 +149,7 @@ final class Item {
 
     String url() {
         int medium = json.optInt("medium");
-        return SITE + json.optInt("spiel") + (medium > 0 ? "/" + medium : "");
+        return gameUrl() + (medium > 0 ? "/" + medium : "");
     }
 
     /** Teil der Bildadresse, an dem player.js das richtige Video erkennt. */
