@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout tiles;
     private String shown;
+    private volatile boolean visible;
     private DevicePolicyManager dpm;
     private ComponentName admin;
 
@@ -72,7 +73,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        new Thread(this::loadTiles).start();
+        visible = true;
+        new Thread(() -> {
+            loadTiles();
+            Updater.run(getApplicationContext(), () -> visible);
+        }).start();
         if (!isKiosk()) return;
         String wifi = wifiPackage();
         dpm.setLockTaskPackages(admin, wifi == null
@@ -88,6 +93,12 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException | IllegalStateException e) {
             Toast.makeText(this, "Kiosk-Sperre nicht aktiv: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        visible = false;
+        super.onPause();
     }
 
     @Override

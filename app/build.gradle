@@ -6,8 +6,8 @@ android {
         applicationId "ch.floorba11.unihockeytv"
         minSdk 28
         targetSdk 34
-        versionCode 3
-        versionName "1.2"
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger() + 10) // steigt mit jedem Build
+        versionName "1.${versionCode}"
     }
     // Fester Schluessel (liegt nicht im Repository), damit Updates installierbar bleiben.
     // Fehlt er, signiert Gradle mit dem normalen Debug-Schluessel.
@@ -22,6 +22,7 @@ android {
             }
         }
     }
+    buildTypes { release { signingConfig signingConfigs.debug } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
