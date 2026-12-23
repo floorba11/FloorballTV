@@ -86,6 +86,7 @@ try:
     games = json.loads(re.sub("&quot;", '"', re.search(r'name="spiele">(.*?)</string>',
             sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml") + '<x name="spiele">[]</string>')[1]))
     check("Spiele gefunden", len(games) > 0, len(games))
+    check("Alle mit Vorschaubild", games and all(g["bild"] for g in games), [bool(g["bild"]) for g in games])
     note("spiele", json.dumps(games)[:4000])
     key("DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT"); shot("3-rechts")
     # Ohne Anmeldung muss die Webseite mit Hinweis erscheinen

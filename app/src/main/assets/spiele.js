@@ -8,7 +8,8 @@
   while (f.return) f = f.return;
   var top = (f.stateNode && f.stateNode.current) || f;
 
-  var games = {}, order = [], blurbs = {}, stack = [top];
+  // Vorschaubilder gibt es nur fuer Karten im Bild: bei jedem Aufruf weiterscrollen und sammeln.
+  var games = {}, order = [], blurbs = window.__tvBilder = window.__tvBilder || {}, stack = [top];
   while (stack.length) {
     var n = stack.pop(), p = n.memoizedProps;
     if (n.sibling) stack.push(n.sibling);
@@ -41,5 +42,7 @@
     });
     if (more) { window.__tvMehr = clicks + 1; window.__tvAnzahl = order.length; more.click(); }
   }
+  var end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 5;
+  window.scrollTo(0, end ? 0 : window.scrollY + window.innerHeight * 0.8);
   return JSON.stringify({ spiele: list, alle: order.length, bilder: list.filter(function (g) { return g.bild; }).length });
 })();

@@ -3,6 +3,14 @@
 Kiosk-App für den Chromecast mit Google TV (GZRNL): Swiss Unihockey und IFF, sonst nichts.
 Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 
+**Bedienung:** Der Startbildschirm zeigt die Spiele von Swiss Unihockey mit Livestream oder Wiederholung.
+OK startet das Video im Vollbild. Im Video: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten:
+schneller), hoch = Webseite mit Mauszeiger, Zurück = Übersicht. Darunter liegen die Webseiten-Kacheln.
+Die Spiele liest `app/src/main/assets/spiele.js` aus der Webseite, das Video steuert `player.js`.
+Baut Swiss Unihockey die Seite um, müssen diese zwei Dateien angepasst werden.
+
+**Testen:** Jeder Push auf einen anderen Branch als `main` startet die App in einem Emulator (`test/`).
+
 **Kacheln ändern:** `kacheln.json` auf GitHub bearbeiten (nur https-Adressen, höchstens 3 Kacheln).
 Die App lädt die Datei beim Öffnen des Startbildschirms. GitHub braucht dafür einige Minuten.
 
@@ -36,7 +44,7 @@ gesperrte App nicht deinstallieren lässt.
 
 5. «Unihockey TV» öffnen, anmelden und auf beiden Seiten ein Video im Vollbild testen.
 
-Bedienung: Steuerkreuz bewegt den Zeiger, OK klickt, am oberen/unteren Rand wird gescrollt,
+Webseiten: Steuerkreuz bewegt den Zeiger, OK klickt, am oberen/unteren Rand wird gescrollt,
 Zurück verlässt Vollbild und Seite.
 
 ## 3. Chromecast sperren (Kiosk)
