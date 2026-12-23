@@ -42,6 +42,7 @@ public class MainActivity extends Activity implements Feed.Listener {
     private Library library;
     private HomeScreen home;
     private Feed feed;
+    private LiveScores scores;
     private long feedLoaded = -FEED_INTERVAL_MS;
     private String shown;
     private volatile boolean visible;
@@ -61,6 +62,7 @@ public class MainActivity extends Activity implements Feed.Listener {
         holder.addView(home);
         setContentView(holder);
         feed = new Feed(this, holder, this);
+        scores = new LiveScores(this, holder, library, () -> home.refresh());
         if (!showTiles(getPreferences(MODE_PRIVATE).getString("kacheln", DEFAULT))) showTiles(DEFAULT);
     }
 
@@ -72,6 +74,7 @@ public class MainActivity extends Activity implements Feed.Listener {
 
     @Override
     public void finished(boolean anything) {
+        scores.start(null);
         if (anything) feedLoaded = SystemClock.elapsedRealtime();
         home.setStatus("Videos konnten nicht geladen werden. Unter «Mehr» kannst du die Webseite öffnen.");
     }
@@ -80,9 +83,9 @@ public class MainActivity extends Activity implements Feed.Listener {
     protected void onResume() {
         super.onResume();
         visible = true;
-        if (SystemClock.elapsedRealtime() - feedLoaded >= FEED_INTERVAL_MS) {
-            feed.load(library.isEmpty() ? FIRST_LOAD : REFRESH);
-        }
+        boolean reload = SystemClock.elapsedRealtime() - feedLoaded >= FEED_INTERVAL_MS;
+        int amount = library.isEmpty() ? FIRST_LOAD : REFRESH;
+        scores.start(reload ? () -> feed.load(amount) : null); // laufende Spiele zuerst
         new Thread(() -> {
             loadTiles();
             Updater.run(getApplicationContext(), () -> visible);
@@ -108,6 +111,7 @@ public class MainActivity extends Activity implements Feed.Listener {
     protected void onPause() {
         visible = false;
         feed.stop();
+        scores.stop();
         super.onPause();
     }
 

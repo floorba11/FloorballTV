@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +25,7 @@ import java.util.stream.Collectors;
 /** Alle bekannten Videos und die Favoriten, gespeichert auf dem Geraet. */
 final class Library {
     static final List<String> TOP = Arrays.asList("L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen");
-    private static final int MAX_PER_KIND = 300;
+    private static final int MAX_PER_KIND = 300, MAX_SCORES = 10;
     private static final List<String> TOP_LEAGUES = Arrays.asList(
             "L-UPL Männer", "L-UPL Frauen", "Schweizer Cup Männer", "Schweizer Cup Frauen", "NLB Männer", "NLB Frauen");
 
@@ -69,14 +71,38 @@ final class Library {
 
     boolean isEmpty() { return items.isEmpty(); }
 
-    /** Laufende Streams zuerst, danach die naechsten. */
+    /** Laufende Spiele mit Stream, dann solche in der Pause, dann ohne Stream, dann die kommenden. */
+    private static int order(Item i) { return !i.isLive() ? 3 : !i.hasStream() ? 2 : i.isBreak() ? 1 : 0; }
+
+    /** Spiele der obersten Ligen, die gerade laufen sollten. */
+    List<Integer> currentGames() {
+        return items.values().stream().filter(i -> i.isTop() && i.isLive()).map(i -> i.json.optInt("spiel"))
+                .distinct().limit(MAX_SCORES).collect(Collectors.toList());
+    }
+
+    /** Resultat und Spieluhr uebernehmen. */
+    void score(int game, JSONObject state) {
+        for (Item i : items.values()) {
+            if (i.json.optInt("spiel") != game || !i.kind.equals(Item.LIVE) && !i.kind.equals(Item.PLANNED)) continue;
+            for (Iterator<String> k = state.keys(); k.hasNext(); ) {
+                String key = k.next();
+                try {
+                    i.json.put(key, state.opt(key));
+                } catch (JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+    }
+
+    /** Laufende Spiele zuerst, danach die naechsten. */
     List<Item> streams(Predicate<Item> filter) {
         Set<Integer> live = items.values().stream().filter(i -> i.kind.equals(Item.LIVE))
                 .map(i -> i.json.optInt("spiel")).collect(Collectors.toSet());
         return items.values().stream().filter(filter)
-                .filter(i -> i.kind.equals(Item.LIVE)
+                .filter(i -> i.kind.equals(Item.LIVE) && !i.isOver()
                         || i.kind.equals(Item.PLANNED) && !i.isOver() && !live.contains(i.json.optInt("spiel")))
-                .sorted((a, b) -> a.isLive() != b.isLive() ? (a.isLive() ? -1 : 1) : Long.compare(a.time, b.time))
+                .sorted((a, b) -> order(a) != order(b) ? order(a) - order(b) : Long.compare(a.time, b.time))
                 .collect(Collectors.toList());
     }
 

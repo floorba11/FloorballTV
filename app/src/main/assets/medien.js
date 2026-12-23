@@ -8,7 +8,7 @@
   while (f.return) f = f.return;
   var ready = false, found = {}, stack = [(f.stateNode && f.stateNode.current) || f];
 
-  function add(o) {
+  function add(o, clock) {
     if (!o.GameID || !o.HomeName || !o.AwayName) return;
     found[o.GameID + '/' + (o.MediaItemID || 0)] = {
       spiel: o.GameID, medium: o.MediaItemID || 0, live: o.Live === true,
@@ -18,6 +18,7 @@
       bild: (o.Image && (o.Image.PictureURL || o.Image.ThumbnailURL)) || '',
       stream: o.Stream !== false
     };
+    if (clock) Object.assign(found[o.GameID + '/' + (o.MediaItemID || 0)], clock);
   }
 
   function game(g, live, picture) {
@@ -25,7 +26,10 @@
       HomeName: g.HomeTeamClubName, AwayName: g.AwayTeamClubName,
       HomeLogo: g.HomeTeamClubLogoURL, AwayLogo: g.AwayTeamClubLogoURL,
       HomeScore: g.HomeTeamScore, AwayScore: g.AwayTeamScore,
-      Image: { PictureURL: picture }, Stream: live || g.NumberOfLiveStreams > 0 });
+      Image: { PictureURL: picture }, Stream: live || g.NumberOfLiveStreams > 0 }, {
+      status: g.GameStatusID, uhr: g.LatestReportedGameClockSecond || 0, uhrMax: g.MaxClockSeconds || 0,
+      uhrLaeuft: g.ClockIsRunning === true, uhrZeit: Date.parse(g.LatestEventTime) || 0
+    });
   }
 
   var fixtures = /\/fixtures$/.test(location.pathname);

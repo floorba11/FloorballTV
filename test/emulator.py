@@ -67,15 +67,20 @@ def check(name, ok, info=""):
     failed.append(name) if not ok else None
 
 
-failed = []
-sh("wm size 1920x1080"); sh("wm density 320")
-sh("settings put system accelerometer_rotation 0")
-adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
-sh(f"cmd locale set-app-locales {PKG} --locales de-CH")
-adb("reverse", "tcp:8000", "tcp:8000")
-server = subprocess.Popen(["python3", "test/server.py"],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-try:
+def texts():
+    """Alle sichtbaren Texte der App."""
+    sh("uiautomator dump /sdcard/ui.xml")
+    return html.unescape(" | ".join(re.findall(r'text="([^"]+)"', sh("cat /sdcard/ui.xml"))))
+
+
+def bright():
+    """Zeigt der Bildschirm wirklich ein Bild? Anteil heller Punkte."""
+    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L").resize((96, 54))
+    return round(sum(p > 60 for p in img.getdata()) / (96 * 54), 2)
+
+
+def mediathek():
+    """Startbildschirm mit der echten Mediathek, Reiter, Favoriten, Suche."""
     # Startbildschirm mit der echten Mediathek
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(6); shot("1-laden")
     media, start = [], time.time()
@@ -122,17 +127,42 @@ try:
     key("BACK", "DPAD_DOWN", "DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(22)
     info("Highlightseite", "location.pathname")
     key("BACK", wait=3); shot("9-zurueck")
-    # Nachgebaute Spielseite: startet selbst (stumm), dann Vollbild der Webseite, Fernbedienung
-    def bright():
-        """Zeigt der Bildschirm wirklich ein Bild? Anteil heller Punkte."""
-        img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L").resize((96, 54))
-        return round(sum(p > 60 for p in img.getdata()) / (96 * 54), 2)
 
-    def play(url, marker):
-        sh(f"am start -n {PKG}/.WebActivity --es url 'http://localhost:8000/{url}' --es video {marker} --es title Test")
-        time.sleep(10)
 
-    # Eigener Player: Adresse aus der Spielseite, dann MP4, HLS und laufender Livestream
+def livescore():
+    """Ein echtes, beendetes Spiel und drei erfundene laufende Spiele unterschieben."""
+    now = int(time.time() * 1000)
+
+    def spiel(nr, heim, minute, ende, laeuft, stream, **mehr):
+        return dict(spiel=nr, medium=0, live=False, liga="L-UPL Männer", zeit=now - 3600_000, heim=heim, gast="Gast " + str(nr),
+                    heimLogo="", gastLogo="", heimTore="3", gastTore="2", bild="", stream=stream, art="geplant", status=2,
+                    uhr=minute * 60, uhrMax=ende * 60, uhrLaeuft=laeuft, uhrZeit=now, **mehr)
+
+    fake = [spiel(110138, "Beendet", 0, 0, False, True), spiel(999000001, "Pausierend", 20, 60, False, True),
+            spiel(999000002, "Laufend", 34, 60, True, True), spiel(999000003, "Streamlos", 10, 60, True, False)]
+    prefs = "<map><string name=\"medien\">" + html.escape(json.dumps(fake)) + "</string></map>"
+    open("prefs.xml", "w").write(prefs)
+    adb("push", "prefs.xml", "/data/local/tmp/prefs.xml")
+    sh(f"chmod 644 /data/local/tmp/prefs.xml; run-as {PKG} mkdir -p shared_prefs; run-as {PKG} cp /data/local/tmp/prefs.xml shared_prefs/MainActivity.xml")
+
+    adb("logcat", "-c")
+    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12); shot("15-livescore")
+    t = texts(); print("INFO: Karten", t[:900], flush=True)
+    check("Minute und Resultat", re.search(r"LIVE  3[45]'", t) and "3:2" in t)
+    check("Pause angezeigt", "PAUSE NACH 1. DRITTEL" in t)
+    check("Spiel ohne Stream", re.search(r"LÄUFT  1[01]'", t))
+    check("Laufendes vor Pause", 0 <= t.find("Laufend –") < t.find("Pausierend –"))
+    for _ in range(10):
+        log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
+        if "Spielstand 110138" in log: break
+        time.sleep(3)
+    check("Spielstand von der echten Spielseite", re.search(r'Spielstand 110138: .*"heimTore":"7","gastTore":"9","status":3', log), log[-300:])
+    key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=1.5); t = texts(); shot("16-pause-frage")
+    check("Frage bei Pause", "gerade Pause" in t, t[:200])
+
+
+def player():
+    """Eigener Player: Adresse aus der Spielseite, dann MP4, HLS und laufender Livestream."""
     def stand():
         """Letzte Zeitanzeige des Players: Zustand und Sekunden."""
         m = re.findall(r"Stand: (\S+)(?:\s+(\d+):(\d\d) /)?", adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace"))
@@ -160,7 +190,14 @@ try:
     key("BACK", wait=2)
     native("gibtesnicht.mp4", 7, 16); b = bright(); shot("23-rueckfall")
     check("Defekte Adresse: Webseite uebernimmt im Vollbild", js("!!document.fullscreenElement", "spiel.html") and b > 0.5, b)
-    key("BACK", wait=2)
+
+
+def webseite():
+    """Rueckfall: nachgebaute Spielseite im Vollbild der Webseite, Fernbedienung."""
+    def play(url, marker):
+        sh(f"am start -n {PKG}/.WebActivity --es url 'http://localhost:8000/{url}' --es video {marker} --es title Test")
+        time.sleep(10)
+
     state = "(()=>{const v=document.querySelector('#oben video');if(!v)return null;" \
             "return [v.paused,Math.round(v.currentTime),!!document.fullscreenElement,v.muted,window.falsch||0,[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.muted).length]})()"
     play("spiel.html", "thumbnailforvideoid_1.jpg"); shot("10-video")
@@ -185,6 +222,19 @@ try:
     key("DPAD_CENTER"); check("Livestream anhalten", js("document.querySelector('vindral-controller').hasAttribute('paused')", "spiel.html"))
     key("BACK"); time.sleep(1)
     check("Zurueck verlaesst das Video", ".WebActivity" not in sh("dumpsys activity activities | grep -i resumedactivity"))
+
+TEILE = {"mediathek": mediathek, "livescore": livescore, "player": player, "webseite": webseite}
+failed = []
+sh("wm size 1920x1080"); sh("wm density 320")
+sh("settings put system accelerometer_rotation 0")
+adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
+sh(f"cmd locale set-app-locales {PKG} --locales de-CH")
+adb("reverse", "tcp:8000", "tcp:8000")
+server = subprocess.Popen(["python3", "test/server.py"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for teil in sys.argv[1:] or TEILE:
+        TEILE[teil]()
 finally:
     server.terminate()
     log = adb("logcat", "-d", "-t", "8000").decode(errors="replace").splitlines()

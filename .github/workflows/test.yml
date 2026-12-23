@@ -11,7 +11,10 @@ concurrency:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { teil: [mediathek, livescore, player, webseite] } # gleichzeitig, jeder Teil in seinem Emulator
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,4 +40,4 @@ jobs:
           ram-size: 4096M
           cores: 4
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 test/emulator.py
+          script: python3 test/emulator.py ${{ matrix.teil }}

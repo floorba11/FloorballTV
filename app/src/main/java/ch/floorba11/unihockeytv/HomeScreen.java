@@ -349,7 +349,11 @@ final class HomeScreen extends FrameLayout {
             card.setTag(i.key());
             View.OnFocusChangeListener look = card.getOnFocusChangeListener();
             card.setOnFocusChangeListener((v, on) -> { look.onFocusChange(v, on); if (on) showHero(i); });
-            card.setOnClickListener(v -> { if (i.isUpcoming()) menu(i); else play.accept(i); });
+            card.setOnClickListener(v -> {
+                if (i.isUpcoming() || !i.hasStream()) menu(i);
+                else if (i.isBreak()) askBreak(i);
+                else play.accept(i);
+            });
             card.setOnLongClickListener(v -> { menu(i); return true; });
             r.add(card);
         }
@@ -360,6 +364,15 @@ final class HomeScreen extends FrameLayout {
         rows.add(r);
         content.addView(r);
         return r;
+    }
+
+    private void askBreak(Item i) {
+        new AlertDialog.Builder(activity)
+                .setTitle(i.title() + "  " + i.score())
+                .setMessage("Dieses Spiel hat gerade Pause.")
+                .setPositiveButton("Anderes Spiel wählen", null)
+                .setNegativeButton("Trotzdem schauen", (d, w) -> play.accept(i))
+                .show();
     }
 
     private void menu(Item i) {
@@ -389,7 +402,7 @@ final class HomeScreen extends FrameLayout {
         }
         heroTitle.setText(i.title());
         heroInfo.setText(i.league + "  ·  " + i.date() + (i.score().isEmpty() ? "" : "  ·  " + i.score()));
-        heroHint.setText(i.isUpcoming() ? "OK: Team oder Liga merken" : "OK: abspielen    OK halten: Team oder Liga merken");
+        heroHint.setText(i.isUpcoming() || !i.hasStream() ? "OK: Team oder Liga merken" : "OK: abspielen    OK halten: Team oder Liga merken");
         removeCallbacks(loadBackdrop);
         postDelayed(loadBackdrop, 250); // beim schnellen Blaettern nicht jedes Bild laden
     }

@@ -15,7 +15,8 @@ final class Item {
     static final String PLANNED = "geplant", HIGHLIGHT = "highlight", REPLAY = "wiederholung", LIVE = "live";
     private static final String SITE = "https://myapp.swissunihockey.ch/game-view/";
     private static final Pattern FILE = Pattern.compile("([\\w.-]+)(\\?.*)?$");
-    private static final long GAME_MS = 150 * 60 * 1000;
+    private static final long GAME_MS = 180 * 60 * 1000;
+    private static final int PERIOD_S = 20 * 60, FINISHED = 3;
 
     final JSONObject json;
     final String kind, league, home, away, homeLogo, awayLogo, image;
@@ -49,12 +50,45 @@ final class Item {
     /** Laeuft gerade, oder ist angesetzt und sollte jetzt laufen. */
     boolean isLive() {
         long since = System.currentTimeMillis() - time;
-        return kind.equals(LIVE) || kind.equals(PLANNED) && hasStream() && since >= 0 && since < GAME_MS;
+        if (isFinished()) return false;
+        return kind.equals(LIVE) || kind.equals(PLANNED) && since >= 0 && since < GAME_MS;
     }
 
     boolean isUpcoming() { return kind.equals(PLANNED) && time > System.currentTimeMillis(); }
 
-    boolean isOver() { return kind.equals(PLANNED) && System.currentTimeMillis() - time >= GAME_MS; }
+    boolean isOver() {
+        return isFinished() && !kind.equals(HIGHLIGHT) && !kind.equals(REPLAY)
+                || kind.equals(PLANNED) && System.currentTimeMillis() - time >= GAME_MS;
+    }
+
+    private boolean isFinished() { return json.optInt("status") == FINISHED; }
+
+    /** Stand der Spieluhr in Sekunden; laeuft sie, wird die Zeit seit der letzten Meldung dazugezaehlt. */
+    private int clock() {
+        int s = json.optInt("uhr"), max = json.optInt("uhrMax");
+        long since = json.optLong("uhrZeit");
+        if (json.optBoolean("uhrLaeuft") && since > 0) s += (int) Math.max(0, (System.currentTimeMillis() - since) / 1000);
+        return max > 0 ? Math.min(s, max) : s;
+    }
+
+    /**
+     * Drittelspause: Die Uhr steht am Ende eines Drittels. Hat der Speaker sie kurz vorher angehalten,
+     * gilt es als Pause, sobald sie mehrere Minuten steht.
+     */
+    boolean isBreak() {
+        int s = clock(), max = json.optInt("uhrMax"), left = (PERIOD_S - s % PERIOD_S) % PERIOD_S;
+        if (!isLive() || s == 0) return false;
+        if (max > 0 && s >= max) return true;
+        boolean standsLong = System.currentTimeMillis() - json.optLong("uhrZeit") > 4 * 60 * 1000;
+        return !json.optBoolean("uhrLaeuft") && (left == 0 || left <= 60 && standsLong);
+    }
+
+    /** «LIVE 34'», «PAUSE nach 1. Drittel»; ohne Stream «LÄUFT 34'». */
+    private String liveBadge() {
+        int s = clock();
+        if (isBreak()) return s >= 3 * PERIOD_S ? "ENDE 3. DRITTEL" : "PAUSE NACH " + Math.max(1, Math.round((float) s / PERIOD_S)) + ". DRITTEL";
+        return (hasStream() ? "LIVE" : "LÄUFT") + (s > 0 ? "  " + s / 60 + "'" : "");
+    }
 
     String title() { return home + " – " + away; }
 
@@ -64,7 +98,7 @@ final class Item {
     }
 
     String badge() {
-        if (isLive()) return "LIVE";
+        if (isLive()) return liveBadge();
         if (kind.equals(PLANNED)) return hasStream() ? "LIVESTREAM" : "SPIEL";
         return kind.equals(HIGHLIGHT) ? "HIGHLIGHTS" : "WIEDERHOLUNG";
     }

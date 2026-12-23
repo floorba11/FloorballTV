@@ -20,7 +20,7 @@ final class Ui {
     static final int BACKGROUND = Color.rgb(10, 11, 14), GREY = Color.argb(170, 255, 255, 255);
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, FILL = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int CARD = 208, CARD_HEIGHT = 117;
-    private static final int RED = Color.rgb(229, 9, 32), GLASS = Color.argb(38, 255, 255, 255);
+    private static final int RED = Color.rgb(229, 9, 32), ORANGE = Color.rgb(214, 120, 0), GLASS = Color.argb(38, 255, 255, 255);
 
     private final Context c;
     private final float density;
@@ -53,7 +53,7 @@ final class Ui {
 
     void setBadge(TextView t, Item i) {
         t.setText(i.badge());
-        t.setBackground(shape(i.isLive() ? RED : Color.argb(170, 20, 22, 28), 5));
+        t.setBackground(shape(i.isBreak() ? ORANGE : i.isLive() && i.hasStream() ? RED : Color.argb(170, 20, 22, 28), 5));
     }
 
     /** Logo auf hellem Kreis, weil viele Logos dunkel sind. */
@@ -81,7 +81,8 @@ final class Ui {
         LinearLayout logos = new LinearLayout(c);
         logos.setGravity(Gravity.CENTER);
         logos.addView(logo(i.homeLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
-        TextView versus = text("–", 20, GREY, false);
+        boolean score = i.isLive() && !i.score().isEmpty();
+        TextView versus = text(score ? i.score() : "–", score ? 26 : 20, score ? Color.WHITE : GREY, score);
         versus.setPadding(dp(12), 0, dp(12), 0);
         logos.addView(versus);
         logos.addView(logo(i.awayLogo, 60), new LinearLayout.LayoutParams(dp(60), dp(60)));
@@ -103,7 +104,7 @@ final class Ui {
 
         TextView title = text((favorite ? "★ " : "") + i.title(), 13, Color.WHITE, true);
         title.setPadding(dp(2), dp(8), 0, 0);
-        TextView info = text(i.league + (!i.isUpcoming() ? "  ·  " + i.date() : i.hasStream() ? "" : "  ·  ohne Livestream"), 11.5f, GREY, false);
+        TextView info = text(i.league + (!i.hasStream() ? "  ·  ohne Livestream" : i.isUpcoming() || i.isLive() ? "" : "  ·  " + i.date()), 11.5f, GREY, false);
         info.setPadding(dp(2), dp(1), 0, 0);
         card.addView(title);
         card.addView(info);
