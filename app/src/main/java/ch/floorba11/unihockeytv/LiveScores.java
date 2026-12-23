@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -149,6 +150,12 @@ final class LiveScores {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !"https".equals(r.getUrl().getScheme());
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                // Kurz nach dem Einschalten ist das WLAN oft noch nicht verbunden.
+                if (r.isForMainFrame()) handler.postDelayed(() -> { if (web == v) v.reload(); }, 3000);
             }
 
             @Override
