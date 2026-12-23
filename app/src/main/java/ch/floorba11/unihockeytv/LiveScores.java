@@ -98,6 +98,7 @@ final class LiveScores {
         if (web == null || !sameSite) {
             if (web == null) open();
             web.loadUrl(url);
+            polls = -MAX_POLLS; // die Seite ganz zu laden dauert laenger als der Wechsel darin
         } else {
             WebView asked = web;
             web.evaluateJavascript("(function(){try{window.next.router.push('" + path + "');return true}catch(e){return false}})()",

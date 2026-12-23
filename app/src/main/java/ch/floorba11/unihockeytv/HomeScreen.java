@@ -90,7 +90,7 @@ final class HomeScreen extends FrameLayout {
         heroTitle.setSingleLine(false);
         heroTitle.setMaxLines(2);
         heroTitle.setPadding(0, ui.dp(6), 0, 0);
-        text.addView(heroTitle, new LinearLayout.LayoutParams(ui.dp(520), Ui.WRAP));
+        text.addView(heroTitle, new LinearLayout.LayoutParams(ui.dp(450), Ui.WRAP));
         heroInfo = ui.text("", 14, Color.argb(215, 255, 255, 255), false);
         heroInfo.setPadding(0, ui.dp(4), 0, 0);
         text.addView(heroInfo);

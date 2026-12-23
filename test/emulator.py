@@ -165,7 +165,7 @@ def livescore():
     check("Pause angezeigt", "PAUSE NACH 1. DRITTEL" in t)
     check("Spiel ohne Stream", re.search(r"LÄUFT  1[01]'", t))
     check("Laufendes vor Pause", 0 <= t.find("Laufend –") < t.find("Pausierend –"))
-    for _ in range(10):
+    for _ in range(17):
         log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
         if "Spielstand 110138" in log: break
         time.sleep(3)
