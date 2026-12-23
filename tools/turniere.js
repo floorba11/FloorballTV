@@ -4,7 +4,7 @@ const fs = require('fs');
 const { chromium } = require('playwright');
 
 const FILE = 'app/src/main/assets/turniere.json', SITE = 'https://app.floorball.sport/league-organizer/';
-const AHEAD = 30, TABS = 4, KEEP_DAYS = 365;
+const AHEAD = 30, TABS = 4, KEEP_DAYS = 365, FIRST = 180, LONGEST_DAYS = 400;
 
 /** «IFF Men's U19 WFC 2027» wird zu «U19-WM Männer 2027»; unbekannte Namen bleiben, wie sie sind. */
 function german(name) {
@@ -41,7 +41,9 @@ async function lookup(page, id) {
   const today = new Date().toISOString().slice(0, 10);
   const oldest = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
   const top = Math.max(...known.map(t => t.nummer));
-  const [from, to] = process.argv.length > 3 ? process.argv.slice(2).map(Number) : [top + 1, top + AHEAD];
+  const [from, to] = process.argv.length > 3 ? process.argv.slice(2).map(Number) : [
+    // Einzelne Turniere bekommen eine lange reservierte alte Nummer (WM Frauen 2027: 216), darum am Monatsersten alle.
+    today.endsWith('-01') ? FIRST : top + 1, top + AHEAD];
   const ids = known.filter(t => t.bis >= today).map(t => t.nummer); // Daten koennen sich noch aendern
   for (let i = from; i <= to; i++) if (!ids.includes(i)) ids.push(i);
 
@@ -61,7 +63,8 @@ async function lookup(page, id) {
   console.log(`${asked} Nummern geprueft, ${found.length} Turniere, ${silent} ohne Antwort`);
   if (!found.length && known.some(t => t.bis >= today)) throw new Error('Kein einziges Turnier lesbar: hat sich die IFF-Seite geaendert?');
 
-  const valid = t => /^\d{4}-\d\d-\d\d$/.test(t.von) && /^\d{4}-\d\d-\d\d$/.test(t.bis) && t.von <= t.bis && t.von > '2000';
+  const valid = t => /^\d{4}-\d\d-\d\d$/.test(t.von) && /^\d{4}-\d\d-\d\d$/.test(t.bis) && t.von <= t.bis
+    && (new Date(t.bis) - new Date(t.von)) / 864e5 < LONGEST_DAYS; // sonst ein Testeintrag der IFF
   const all = new Map(known.map(t => [t.nummer, t]));
   for (const t of found.filter(valid)) {
     const old = all.get(t.nummer);

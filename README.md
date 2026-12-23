@@ -12,8 +12,8 @@ Start und Favoriten zeigen nur L-UPL und NLB, alle anderen Ligen stehen unter Li
 Der Reiter IFF zeigt die internationalen Turniere. Kennzeichen: «PASS NÖTIG» (gelb), «PASS ✓» und «GRATIS» (grün),
 «MIT PASS» = noch nicht geprüft oder nicht angemeldet. Highlights der IFF sind gratis.
 
-**Neues IFF-Turnier eintragen:** auf GitHub in `app/src/main/assets/turniere.json` eine Zeile ergänzen. Die Nummer steht in
-der Adresse des Turniers (`app.floorball.sport/league-organizer/217`). Die App übernimmt es ohne Update.
+**Neue IFF-Turniere** findet GitHub selbst: Jede Nacht sucht `tools/turniere.js` nach neuen Turnieren und ergänzt
+`app/src/main/assets/turniere.json`. Die App übernimmt die Liste ohne Update. Namen darin darf man von Hand ändern.
 
 **Woher die Videos kommen:** aus der Mediathek von Swiss Unihockey (`myapp.swissunihockey.ch`). `Feed.java` öffnet
 sie verdeckt, `app/src/main/assets/medien.js` liest die Liste, `player.js` startet das Video. Baut Swiss Unihockey

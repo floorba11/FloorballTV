@@ -17,11 +17,10 @@ jobs:
   suchen:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { matrix: { b: ['', '180 350', '351 520', '521 690', '691 852'] } }
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium-headless-shell
-      - run: node tools/turniere.js ${{ matrix.b }}
+      - run: node tools/turniere.js $VON $BIS
         env: { VON: "${{ inputs.von }}", BIS: "${{ inputs.bis }}" }
       - run: git diff
       - if: github.ref == 'refs/heads/main'
