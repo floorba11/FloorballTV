@@ -6,11 +6,13 @@ Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 **Bedienung:** Oben die Reiter Start, Ligen, Favoriten, Suche und Mehr (Webseiten, WLAN), darunter die Videos:
 laufende und kommende Livestreams, Highlights, Wiederholungen. OK spielt ab, OK halten merkt Team oder Liga.
 Im Video: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten: schneller), hoch = Webseite mit
-Mauszeiger, Zurück = Übersicht.
+Mauszeiger, runter = andere Bildart (falls das Bild schwarz bleibt), Zurück = Übersicht.
+Start und Favoriten zeigen nur L-UPL und NLB, alle anderen Ligen stehen unter Ligen und Suche.
 
 **Woher die Videos kommen:** aus der Mediathek von Swiss Unihockey (`myapp.swissunihockey.ch`). `Feed.java` öffnet
 sie verdeckt, `app/src/main/assets/medien.js` liest die Liste, `player.js` startet das Video. Baut Swiss Unihockey
-die Seite um, müssen diese Dateien angepasst werden. Favoriten und Videoliste liegen nur auf dem Chromecast.
+die Seite um, müssen diese Dateien angepasst werden. **Jede neue Saison** haben die Ligaseiten neue Nummern:
+`LEAGUE_IDS` in `Feed.java` anpassen. Favoriten und Videoliste liegen nur auf dem Chromecast.
 
 **Testen:** Jeder Push auf einen anderen Branch als `main` startet die App in einem Emulator (`test/`).
 

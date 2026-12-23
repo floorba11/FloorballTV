@@ -87,14 +87,20 @@ try:
         media = json.loads(html.unescape(m[1])) if m else []
         kinds = collections.Counter(i["art"] for i in media)
         print("INFO: geladen", round(time.time() - start + 6), "s", dict(kinds), flush=True)
-    TOP = {"Lidl Unihockey Prime League Men", "Lidl Unihockey Prime League Women", "Nationalliga B Männer", "Nationalliga B Frauen"}
-    top = collections.Counter((i["liga"], i["art"], i.get("stream")) for i in media if i["liga"] in TOP)
+    def kurz(i):
+        name = i["liga"].replace("Lidl Unihockey Prime League Women", "L-UPL Frauen")
+        return name.replace("Lidl Unihockey Prime League Men", "L-UPL Männer").replace("Nationalliga B", "NLB")
+
+    TOP = ["L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen"]
+    top = collections.Counter((kurz(i), i["art"], i.get("stream")) for i in media if kurz(i) in TOP)
     for k, v in sorted(top.items(), key=str):
         print("INFO: oberste Ligen", k, v)
     for liga in TOP:
         check("Naechste Spiele " + liga, any(k[0] == liga and k[1] == "geplant" for k in top))
-        check("Highlights " + liga, any(k[0] == liga and k[1] == "highlight" for k in top))
-    check("Andere Ligen fuer die Suche", any(i["liga"] not in TOP for i in media))
+        n = sum(v for k, v in top.items() if k[0] == liga and k[1] == "highlight")
+        check("Highlights " + liga, n >= 8, n)
+    check("Jedes Video hat eine Liga", all(i["liga"] for i in media))
+    check("Andere Ligen fuer die Suche", any(kurz(i) not in TOP for i in media))
     odd = [i for i in media if i["art"] == "highlight" and not (i["bild"] and i["medium"])]
     check("Highlights mit Bild und Nummer", len(odd) < 5, [(i["spiel"], i["medium"], i["bild"]) for i in odd][:5])
     print("INFO: Bildnamen", collections.Counter(re.sub("[0-9a-f-]{20,}|[0-9]+", "#", i["bild"].rsplit("/", 1)[-1]) for i in media if i["art"] == "highlight"))

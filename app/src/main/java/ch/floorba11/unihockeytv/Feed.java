@@ -36,10 +36,10 @@ final class Feed {
     private static final List<String[]> PAGES = new ArrayList<>();
     static {
         PAGES.add(new String[]{ALL + "/play", Item.LIVE, null});
-        for (String[] kind : new String[][]{{"/fixtures", Item.PLANNED}, {"/highlights", Item.HIGHLIGHT}}) {
-            for (int i = 0; i < LEAGUE_IDS.length; i++) {
-                PAGES.add(new String[]{"/league/" + LEAGUE_IDS[i] + kind[0], kind[1], Library.TOP.get(i)});
-            }
+        for (int i = 0; i < LEAGUE_IDS.length; i++) {
+            String path = "/league/" + LEAGUE_IDS[i], league = Library.TOP.get(i);
+            PAGES.add(new String[]{path + "/fixtures", Item.PLANNED, league});
+            PAGES.add(new String[]{path + "/highlights", Item.HIGHLIGHT, league});
         }
         PAGES.add(new String[]{ALL, Item.LIVE, null});
         PAGES.add(new String[]{ALL + "/planned", Item.PLANNED, null});
@@ -175,8 +175,11 @@ final class Feed {
             ready = answer.getBoolean("da");
             JSONArray a = answer.getJSONArray("liste");
             for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                String league = PAGES.get(page)[2];
+                if (league != null) o.put("liga", league); // auf den Ligaseiten fehlt sie bei den Highlights
                 // Auf den Startseiten zaehlen nur laufende Streams, darum dort keine Art.
-                list.add(new Item(a.getJSONObject(i), isLivePage() ? "" : PAGES.get(page)[1]));
+                list.add(new Item(o, isLivePage() ? "" : PAGES.get(page)[1]));
             }
         } catch (JSONException e) {
             Log.w("UnihockeyTV", "Mediathek nicht lesbar", e);
