@@ -18,7 +18,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
-      - run: gradle assembleDebug
+      - run: GITHUB_RUN_NUMBER=90000 gradle assembleDebug # hohe Version, damit kein Selbst-Update dazwischenkommt
       - run: pip install websocket-client pillow
       - name: KVM freigeben
         run: |
