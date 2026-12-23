@@ -1,0 +1,52 @@
+# Unihockey TV
+
+Kiosk-App für den Chromecast mit Google TV (GZRNL): Swiss Unihockey und IFF, sonst nichts.
+Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
+
+## 1. App bauen (eine Variante genügt)
+
+**Android Studio:** Ordner öffnen, Sync abwarten, dann Build > Build APK(s).
+Die Datei liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`.
+
+**GitHub:** Bei jedem Push wird die App unter «Actions» gebaut. Den neusten Lauf öffnen,
+«UnihockeyTV» herunterladen und entpacken.
+
+Ohne das Secret `KEYSTORE_B64` hat jeder Build eine andere Signatur. Vor einem Update dann zuerst
+`adb uninstall ch.floorba11.unihockeytv`. Vor Teil 3 das Secret hinterlegen, weil sich eine
+gesperrte App nicht deinstallieren lässt.
+
+## 2. Installieren und testen (nichts wird gelöscht)
+
+1. Am PC die «SDK Platform-Tools» von developer.android.com installieren (enthält `adb`).
+2. Chromecast: Einstellungen > System > Info, siebenmal auf «Android TV OS-Build» drücken.
+3. Einstellungen > System > Entwickleroptionen: «Debugging über WLAN» einschalten und öffnen,
+   dann «Gerät über Kopplungscode koppeln».
+4. Am PC, mit den am Fernseher angezeigten Adressen (Kopplung und Verbindung haben verschiedene Ports):
+
+       adb pair IP:KOPPLUNGSPORT
+       adb connect IP:PORT
+       adb install -r app-debug.apk
+
+5. «Unihockey TV» öffnen, anmelden und auf beiden Seiten ein Video im Vollbild testen.
+
+Bedienung: Steuerkreuz bewegt den Zeiger, OK klickt, am oberen/unteren Rand wird gescrollt,
+Zurück verlässt Vollbild und Seite.
+
+## 3. Chromecast sperren (Kiosk)
+
+Android erlaubt die Sperre nur, wenn kein Google-Konto auf dem Gerät ist.
+
+1. Chromecast auf Werkseinstellungen zurücksetzen. ACHTUNG: löscht Apps, Konto und WLAN.
+   Die Fernbedienung muss funktionieren, sie wird danach neu gekoppelt.
+2. Ohne Google-Konto einrichten («Einfacher Fernseher» / «Basic TV»), nur WLAN verbinden.
+3. Teil 2, Schritte 2 bis 4 wiederholen.
+4. Sperren und starten:
+
+       adb shell dpm set-device-owner ch.floorba11.unihockeytv/.AdminReceiver
+       adb shell am force-stop ch.floorba11.unihockeytv
+       adb shell am start -n ch.floorba11.unihockeytv/.MainActivity
+
+5. Chromecast aus- und einstecken: Er sollte direkt in Unihockey TV starten.
+
+**Neues WLAN:** Kachel «WLAN» auf dem Startbildschirm.
+**Rückgängig:** Kachel «Kiosk beenden». Danach ist der Chromecast wieder normal benutzbar.

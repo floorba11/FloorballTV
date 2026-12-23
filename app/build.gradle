@@ -1,0 +1,29 @@
+plugins { id "com.android.application" }
+android {
+    namespace "ch.floorba11.unihockeytv"
+    compileSdk 34
+    defaultConfig {
+        applicationId "ch.floorba11.unihockeytv"
+        minSdk 28
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+    // Fester Schluessel (liegt nicht im Repository), damit Updates installierbar bleiben.
+    // Fehlt er, signiert Gradle mit dem normalen Debug-Schluessel.
+    def ks = file("unihockeytv.keystore")
+    if (ks.exists()) {
+        signingConfigs {
+            debug {
+                storeFile ks
+                storePassword "android"
+                keyAlias "unihockeytv"
+                keyPassword "android"
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
