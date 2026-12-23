@@ -78,18 +78,23 @@ server = subprocess.Popen(["python3", "test/server.py"],
 try:
     # Startbildschirm mit der echten Mediathek
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(6); shot("1-laden")
-    media = []
-    for _ in range(18):
-        time.sleep(6)
+    media, start = [], time.time()
+    kinds = collections.Counter()
+    while time.time() - start < 150 and not kinds["wiederholung"]:
+        time.sleep(3)
         prefs = sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml")
         m = re.search(r'name="medien">(.*?)</string>', prefs)
         media = json.loads(html.unescape(m[1])) if m else []
         kinds = collections.Counter(i["art"] for i in media)
-        print("INFO: geladen", dict(kinds), flush=True)
-        if kinds["wiederholung"]:
-            break
-    check("Highlights geladen", kinds["highlight"] >= 40, kinds["highlight"])
-    check("Kommende Livestreams geladen", kinds["geplant"] >= 8, kinds["geplant"])
+        print("INFO: geladen", round(time.time() - start + 6), "s", dict(kinds), flush=True)
+    TOP = {"Lidl Unihockey Prime League Men", "Lidl Unihockey Prime League Women", "Nationalliga B Männer", "Nationalliga B Frauen"}
+    top = collections.Counter((i["liga"], i["art"], i.get("stream")) for i in media if i["liga"] in TOP)
+    for k, v in sorted(top.items(), key=str):
+        print("INFO: oberste Ligen", k, v)
+    for liga in TOP:
+        check("Naechste Spiele " + liga, any(k[0] == liga and k[1] == "geplant" for k in top))
+        check("Highlights " + liga, any(k[0] == liga and k[1] == "highlight" for k in top))
+    check("Andere Ligen fuer die Suche", any(i["liga"] not in TOP for i in media))
     odd = [i for i in media if i["art"] == "highlight" and not (i["bild"] and i["medium"])]
     check("Highlights mit Bild und Nummer", len(odd) < 5, [(i["spiel"], i["medium"], i["bild"]) for i in odd][:5])
     print("INFO: Bildnamen", collections.Counter(re.sub("[0-9a-f-]{20,}|[0-9]+", "#", i["bild"].rsplit("/", 1)[-1]) for i in media if i["art"] == "highlight"))
@@ -111,19 +116,39 @@ try:
     key("BACK", "DPAD_DOWN", "DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(14)
     info("Highlightseite", "location.pathname")
     key("BACK", wait=3); shot("9-zurueck")
-    # Nachgebaute Spielseite: Vorschaubild anklicken, Video im Vollbild, Fernbedienung
-    sh(f"am start -n {PKG}/.WebActivity --es url http://localhost:8000/spiel.html --es video livestreams/")
-    time.sleep(10); shot("10-video")
-    state = "(()=>{const v=document.querySelector('video');if(!v)return null;const r=v.getBoundingClientRect();" \
-            "return [v.paused,Math.round(v.currentTime),r.width==innerWidth&&r.height==innerHeight&&r.x==0&&r.y==0]})()"
-    a = js(state, "spiel.html"); check("Video laeuft im Vollbild", a and not a[0] and a[2], a)
+    # Nachgebaute Spielseite: startet selbst (stumm), dann Vollbild der Webseite, Fernbedienung
+    def bright():
+        """Zeigt der Bildschirm wirklich ein Bild? Anteil heller Punkte."""
+        img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L").resize((96, 54))
+        return round(sum(p > 60 for p in img.getdata()) / (96 * 54), 2)
+
+    def play(url, marker):
+        sh(f"am start -n {PKG}/.WebActivity --es url 'http://localhost:8000/{url}' --es video {marker} --es title Test")
+        time.sleep(10)
+
+    state = "(()=>{const v=document.querySelector('video');if(!v)return null;" \
+            "return [v.paused,Math.round(v.currentTime),!!document.fullscreenElement,v.muted,window.falsch||0,document.querySelectorAll('video').length]})()"
+    play("spiel.html", "thumbnailforvideoid_1.jpg"); shot("10-video")
+    a = js(state, "spiel.html"); check("Video laeuft im Vollbild mit Ton", a and a[0] is False and a[2:] == [True, False, 0, 1], a)
+    b = bright(); check("Bild sichtbar", b > 0.5, b)
     key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK haelt an", a and a[0], a); shot("11-pause")
     key("DPAD_RIGHT", "DPAD_RIGHT"); b = js(state, "spiel.html")
     check("Rechts spult vor", b and a and 18 <= b[1] - a[1] <= 22, b)
     key("DPAD_LEFT"); c = js(state, "spiel.html"); check("Links spult zurueck", c and b and c[1] < b[1], c)
     key("DPAD_CENTER"); a = js(state, "spiel.html"); check("OK spielt weiter", a and not a[0], a)
-    key("DPAD_UP"); time.sleep(1); shot("12-webseite")
-    check("Webseite wieder normal", js("!document.documentElement.hasAttribute('data-tv')", "spiel.html"))
+    key("DPAD_DOWN"); time.sleep(1); shot("12-bildart2"); a = js(state, "spiel.html"); b = bright()
+    check("Andere Bildart", a and not a[0] and not a[2] and b > 0.5, (a, b))
+    key("DPAD_DOWN"); time.sleep(3); a = js(state, "spiel.html"); b = bright()
+    check("Zurueck zum Vollbild", a and not a[0] and a[2] and b > 0.5, (a, b))
+    key("DPAD_UP"); time.sleep(1); shot("13-webseite")
+    check("Webseite wieder normal", js("!document.documentElement.hasAttribute('data-tv') && !document.fullscreenElement", "spiel.html"))
+    # Live-Player: Shadow-DOM mit Canvas statt Video
+    sh(f"am force-stop {PKG}")
+    play("spiel.html?live", "livestreams/"); shot("14-live"); b = bright()
+    check("Livestream im Vollbild", js("!!document.fullscreenElement", "spiel.html") and b > 0.5, b)
+    key("DPAD_CENTER"); check("Livestream anhalten", js("document.querySelector('vindral-controller').hasAttribute('paused')", "spiel.html"))
+    key("BACK"); time.sleep(1)
+    check("Zurueck verlaesst das Video", ".WebActivity" not in sh("dumpsys activity activities | grep -i resumedactivity"))
 finally:
     server.terminate()
     log = adb("logcat", "-d", "-t", "8000").decode(errors="replace").splitlines()

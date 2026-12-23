@@ -41,10 +41,15 @@ final class Item {
 
     String key() { return kind + json.optInt("spiel") + "/" + json.optInt("medium"); }
 
+    /** Die zwei obersten Ligen: nur sie erscheinen auf Start und bei den Favoriten. */
+    boolean isTop() { return Library.TOP.contains(league); }
+
+    boolean hasStream() { return json.optBoolean("stream", true); }
+
     /** Laeuft gerade, oder ist angesetzt und sollte jetzt laufen. */
     boolean isLive() {
         long since = System.currentTimeMillis() - time;
-        return kind.equals(LIVE) || kind.equals(PLANNED) && since >= 0 && since < GAME_MS;
+        return kind.equals(LIVE) || kind.equals(PLANNED) && hasStream() && since >= 0 && since < GAME_MS;
     }
 
     boolean isUpcoming() { return kind.equals(PLANNED) && time > System.currentTimeMillis(); }
@@ -60,7 +65,8 @@ final class Item {
 
     String badge() {
         if (isLive()) return "LIVE";
-        return isUpcoming() ? "LIVESTREAM" : kind.equals(HIGHLIGHT) ? "HIGHLIGHTS" : "WIEDERHOLUNG";
+        if (kind.equals(PLANNED)) return hasStream() ? "LIVESTREAM" : "SPIEL";
+        return kind.equals(HIGHLIGHT) ? "HIGHLIGHTS" : "WIEDERHOLUNG";
     }
 
     String date() {

@@ -37,7 +37,7 @@ public class MainActivity extends Activity implements Feed.Listener {
             + "{\"titel\":\"IFF Floorball\",\"url\":\"https://app.floorball.sport\"}]";
 
     private static final long FEED_INTERVAL_MS = 5 * 60 * 1000;
-    private static final int FIRST_LOAD = 96, REFRESH = 24;
+    private static final int FIRST_LOAD = 24, REFRESH = 8;
 
     private Library library;
     private HomeScreen home;
@@ -55,7 +55,7 @@ public class MainActivity extends Activity implements Feed.Listener {
         admin = new ComponentName(this, AdminReceiver.class);
         library = new Library(getPreferences(MODE_PRIVATE));
         home = new HomeScreen(this, library, i -> startActivity(new Intent(this, WebActivity.class)
-                .putExtra("url", i.url()).putExtra("video", i.marker())));
+                .putExtra("url", i.url()).putExtra("video", i.marker()).putExtra("title", i.title())));
         FrameLayout holder = new FrameLayout(this);
         holder.addView(home);
         setContentView(holder);
@@ -64,8 +64,8 @@ public class MainActivity extends Activity implements Feed.Listener {
     }
 
     @Override
-    public void loaded(String kind, List<Item> items) {
-        library.update(kind, items);
+    public void loaded(String kind, String league, List<Item> items) {
+        library.update(kind, league, items);
         home.refresh();
     }
 

@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 
 /** Alle bekannten Videos und die Favoriten, gespeichert auf dem Geraet. */
 final class Library {
+    static final List<String> TOP = Arrays.asList("L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen");
     private static final int MAX_PER_KIND = 300;
     private static final List<String> TOP_LEAGUES = Arrays.asList(
             "L-UPL Männer", "L-UPL Frauen", "Schweizer Cup Männer", "Schweizer Cup Frauen", "NLB Männer", "NLB Frauen");
@@ -44,12 +45,22 @@ final class Library {
         }
     }
 
-    /** Geplante und laufende Streams werden ersetzt, Highlights und Wiederholungen gesammelt. */
-    void update(String kind, List<Item> fresh) {
-        if (kind.equals(Item.PLANNED) || kind.equals(Item.LIVE)) items.values().removeIf(i -> i.kind.equals(kind));
-        for (Item i : fresh) items.put(i.key(), i);
+    /**
+     * Laufende und geplante Spiele werden ersetzt, Highlights und Wiederholungen gesammelt.
+     * Mit league stammt die Liste aus dem ganzen Spielplan dieser Liga.
+     */
+    void update(String kind, String league, List<Item> fresh) {
+        if (kind.equals(Item.LIVE)) items.values().removeIf(i -> i.kind.equals(kind));
+        if (kind.equals(Item.PLANNED)) {
+            items.values().removeIf(i -> i.kind.equals(kind) && (league == null ? !i.isTop() : i.league.equals(league)));
+        }
+        for (Item i : fresh) {
+            if (kind.equals(Item.PLANNED) && league == null) items.putIfAbsent(i.key(), i); // der Spielplan weiss mehr
+            else items.put(i.key(), i);
+        }
         List<Item> same = items.values().stream().filter(i -> i.kind.equals(kind))
-                .sorted((a, b) -> Long.compare(b.time, a.time)).collect(Collectors.toList());
+                .sorted((a, b) -> a.isTop() != b.isTop() ? (a.isTop() ? -1 : 1) : Long.compare(b.time, a.time))
+                .collect(Collectors.toList());
         for (Item old : same.subList(Math.min(MAX_PER_KIND, same.size()), same.size())) items.remove(old.key());
         JSONArray a = new JSONArray();
         for (Item i : items.values()) a.put(i.json);
@@ -89,10 +100,11 @@ final class Library {
         return i < 0 ? TOP_LEAGUES.size() : i;
     }
 
-    /** Vereinsname zu Logo, alphabetisch, Favoriten zuerst. */
+    /** Vereine der zwei obersten Ligen: Name zu Logo, alphabetisch, Favoriten zuerst. */
     Map<String, String> clubs() {
         Map<String, String> all = new TreeMap<>();
         for (Item i : items.values()) {
+            if (!i.isTop()) continue;
             all.put(i.home, i.homeLogo);
             all.put(i.away, i.awayLogo);
         }

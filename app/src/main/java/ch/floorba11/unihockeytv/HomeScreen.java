@@ -245,18 +245,18 @@ final class HomeScreen extends FrameLayout {
         hero = null;
         switch (tab) {
             case START:
-                addVideos("Live und demnächst", library.streams(i -> true));
+                addVideos("Live und demnächst", library.streams(Item::isTop));
                 if (library.hasFavorites()) {
-                    addVideos("Highlights deiner Favoriten", library.videos(Item.HIGHLIGHT, library::isFavorite));
+                    addVideos("Highlights deiner Favoriten", library.videos(Item.HIGHLIGHT, i -> i.isTop() && library.isFavorite(i)));
                 }
-                addVideos("Highlights", library.videos(Item.HIGHLIGHT, i -> true));
-                addVideos("Wiederholungen", library.videos(Item.REPLAY, i -> true));
+                addVideos("Highlights", library.videos(Item.HIGHLIGHT, Item::isTop));
+                addVideos("Wiederholungen", library.videos(Item.REPLAY, Item::isTop));
                 break;
             case LEAGUES:
                 buildLeagues();
                 break;
             case FAVORITES:
-                addAll(library::isFavorite);
+                addAll(i -> i.isTop() && library.isFavorite(i));
                 buildClubs();
                 break;
             case SEARCH:
@@ -369,7 +369,7 @@ final class HomeScreen extends FrameLayout {
             labels[n] = library.isFavorite(names[n]) ? "★  " + names[n] + " nicht mehr merken" : "☆  " + names[n] + " merken";
         }
         new AlertDialog.Builder(activity)
-                .setTitle(i.isUpcoming() ? "Livestream: " + i.date() : i.title())
+                .setTitle(i.isUpcoming() ? i.title() + ": " + i.date() : i.title())
                 .setItems(labels, (d, n) -> { library.toggleFavorite(names[n]); refresh(); })
                 .setNegativeButton("Schliessen", null)
                 .show();
@@ -405,7 +405,7 @@ final class HomeScreen extends FrameLayout {
     /** Kopfbereich, solange kein Video gewaehlt ist. */
     private void showPageHero() {
         if (focusedRow() >= 0 && hero != null) return;
-        List<Item> best = Library.concat(library.streams(Item::isLive), library.videos(Item.HIGHLIGHT, i -> true));
+        List<Item> best = Library.concat(library.streams(i -> i.isTop() && i.isLive()), library.videos(Item.HIGHLIGHT, Item::isTop));
         if (tab.equals(START) && !best.isEmpty()) {
             showHero(best.get(0));
             heroHint.setText("▼ Videos auswählen");

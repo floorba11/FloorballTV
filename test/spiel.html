@@ -1,12 +1,28 @@
 <!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Nachbau einer Spielseite fuer den Emulator-Test -->
-<body style="margin:0;background:#eee"><menu style="position:fixed;top:0;z-index:20;height:56px;width:100%;margin:0;background:#c00">Menu</menu>
+<!-- Nachbau einer Spielseite fuer den Emulator-Test; mit ?live der Live-Player mit Shadow-DOM und Canvas -->
+<body style="margin:0;background:#111"><menu style="position:fixed;top:0;z-index:20;height:56px;width:100%;margin:0;background:#300">Menu</menu>
 <main style="padding:80px 20px"><p>Teams und Resultat</p>
-<div style="transform:translateY(5px);overflow:hidden;width:500px;height:280px;position:relative;z-index:1;border-radius:12px">
-<div id="bild" style="height:280px;background-image:url('/vindral/livestreams/1/media/thumbnails/x.jpg');background-color:#295"></div></div>
+<div style="transform:translateY(5px);overflow:hidden;width:500px;height:280px;position:relative;z-index:1;border-radius:12px" id="oben"></div>
+<img src="/livestreams/thumbnailforvideoid_1.jpg" onclick="window.falsch = (window.falsch || 0) + 1" style="display:block;width:200px;height:110px">
 <p style="height:2000px">Kommentare</p></main>
 <script>
-bild.onclick = () => setTimeout(() => {
-  bild.outerHTML = '<div style="filter:brightness(1);height:280px"><video src="video.mp4" style="width:100%;height:100%"></video><button style="position:absolute;top:0">Qualität</button></div>';
-}, 1500);
+const live = location.search === '?live';
+customElements.define('vindral-controller', class extends HTMLElement {
+  connectedCallback() {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 360; c.style.cssText = 'width:100%;height:100%;display:block';
+    this.attachShadow({ mode: 'open' }).append(c);
+    const g = c.getContext('2d');
+    setInterval(() => { g.fillStyle = 'hsl(' + Date.now() / 20 % 360 + ',80%,60%)'; g.fillRect(0, 0, 640, 360); }, 40);
+  }
+});
+if (live) {
+  oben.innerHTML = '<div onclick="start()"><img src="/livestreams/x.jpg" style="width:500px;height:280px"></div>';
+  window.start = () => { oben.innerHTML = '<div style="position:relative;isolation:isolate;height:280px"><vindral-controller muted style="display:block;width:100%;height:100%"></vindral-controller></div>'; };
+} else {
+  oben.innerHTML = '<div data-shaka-player-container style="position:relative;isolation:isolate;height:100%"><video poster="/x/thumbnailforvideoid_1.jpg" style="width:100%;height:100%"></video><button aria-label="Play" style="position:absolute;inset:0">Play</button></div>';
+  const v = oben.querySelector('video');
+  oben.firstChild.onclick = () => v.paused ? v.play() : v.pause();
+  setTimeout(() => { oben.querySelector('button').remove(); v.muted = true; v.src = 'video.mp4'; v.play(); }, 2000); // wie die echte Seite
+}
 </script>
