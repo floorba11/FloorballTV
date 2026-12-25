@@ -69,7 +69,9 @@ def check(name, ok, info=""):
 
 def texts():
     """Alle sichtbaren Texte der App."""
-    sh("uiautomator dump /sdcard/ui.xml")
+    sh("rm -f /sdcard/ui.xml")
+    for _ in range(4): # klappt nicht, solange sich auf dem Bildschirm etwas bewegt
+        if "dumped" in sh("uiautomator dump /sdcard/ui.xml"): break
     return html.unescape(" | ".join(re.findall(r'text="([^"]+)"', sh("cat /sdcard/ui.xml"))))
 
 
