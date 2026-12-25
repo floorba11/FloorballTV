@@ -17,12 +17,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,11 +30,13 @@ public class MainActivity extends Activity implements Feed.Listener {
             + "\"url\":\"https://myapp.swissunihockey.ch/home\"},"
             + "{\"titel\":\"IFF Floorball\",\"url\":\"https://app.floorball.sport\"}]";
 
-    private static final long FEED_INTERVAL_MS = 5 * 60 * 1000;
+    private static final long FEED_INTERVAL_MS = 5 * 60 * 1000, SCHEDULE_INTERVAL_MS = 3 * 60 * 60 * 1000;
     private static final int FIRST_LOAD = 24, REFRESH = 8;
 
     private Library library;
     private volatile List<Tournament> tournaments;
+    private volatile Bundesliga bundesliga;
+    private volatile long scheduleLoaded = -SCHEDULE_INTERVAL_MS;
     private HomeScreen home;
     private Feed feed;
     private LiveScores scores;
@@ -54,16 +51,16 @@ public class MainActivity extends Activity implements Feed.Listener {
         super.onCreate(state);
         dpm = getSystemService(DevicePolicyManager.class);
         admin = new ComponentName(this, AdminReceiver.class);
-        library = new Library(getPreferences(MODE_PRIVATE));
+        library = Library.get(this);
         if (!setTournaments(getPreferences(MODE_PRIVATE).getString("turniere", ""))) setTournaments(Assets.read(this, "turniere.json"));
-        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, VideoActivity.class)
-                .putExtra("url", i.url()).putExtra("medium", i.json.optInt("medium")).putExtra("image", i.image)
-                .putExtra("video", i.marker()).putExtra("title", i.title())));
+        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, VideoActivity.class).putExtras(i.clip())));
+        bundesliga = Bundesliga.stored(this);
         FrameLayout holder = new FrameLayout(this);
         holder.addView(home);
         setContentView(holder);
         feed = new Feed(this, holder, this);
         scores = new LiveScores(this, holder, library, () -> home.refresh());
+        scores.setBundesliga(bundesliga);
         if (!showTiles(getPreferences(MODE_PRIVATE).getString("kacheln", DEFAULT))) showTiles(DEFAULT);
     }
 
@@ -91,6 +88,8 @@ public class MainActivity extends Activity implements Feed.Listener {
             loadTiles();
             loadTournaments();
             Updater.run(getApplicationContext(), () -> visible);
+            // Kurz nach dem Einschalten ist das WLAN oft noch nicht verbunden.
+            for (int i = 0; i < 4 && visible && !loadBundesliga(); i++) SystemClock.sleep(6000);
         }).start();
         if (!isKiosk()) return;
         String wifi = wifiPackage();
@@ -125,7 +124,7 @@ public class MainActivity extends Activity implements Feed.Listener {
     /** Holt die aktuelle Liste; ohne Internet bleibt die letzte gueltige stehen. */
     private void loadTiles() {
         try {
-            String json = fetch("kacheln.json");
+            String json = Assets.download(REPO + "kacheln.json");
             runOnUiThread(() -> {
                 if (isDestroyed() || json.equals(shown) || !showTiles(json)) return;
                 getPreferences(MODE_PRIVATE).edit().putString("kacheln", json).apply();
@@ -138,7 +137,7 @@ public class MainActivity extends Activity implements Feed.Listener {
     /** Die Turniere der IFF; neue lassen sich auf GitHub eintragen, ohne die App zu aendern. */
     private void loadTournaments() {
         try {
-            String json = fetch("app/src/main/assets/turniere.json");
+            String json = Assets.download(REPO + "app/src/main/assets/turniere.json");
             if (setTournaments(json)) getPreferences(MODE_PRIVATE).edit().putString("turniere", json).apply();
         } catch (IOException e) {
             Log.w("UnihockeyTV", "Turniere nicht geladen", e);
@@ -154,19 +153,32 @@ public class MainActivity extends Activity implements Feed.Listener {
         }
     }
 
-    private static String fetch(String file) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(REPO + file).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(8000);
-        try (InputStream in = c.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } finally {
-            c.disconnect();
+    /** Ligen und Logos von GitHub, danach der Spielplan aus dem Saisonmanager. */
+    private boolean loadBundesliga() {
+        if (SystemClock.elapsedRealtime() - scheduleLoaded < SCHEDULE_INTERVAL_MS) return true;
+        try {
+            String json = Assets.download(REPO + "app/src/main/assets/bundesliga.json");
+            bundesliga = new Bundesliga(json);
+            getPreferences(MODE_PRIVATE).edit().putString("bundesliga", json).apply();
+        } catch (IOException | JSONException e) {
+            Log.w("UnihockeyTV", "Ligen der Bundesliga nicht geladen", e); // die gespeicherten gelten weiter
+        }
+        try {
+            List<Item> games = bundesliga.schedule();
+            scheduleLoaded = SystemClock.elapsedRealtime();
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                scores.setBundesliga(bundesliga);
+                library.germanSchedule(games);
+                home.refresh();
+            });
+            return true;
+        } catch (IOException e) {
+            Log.w("UnihockeyTV", "Spielplan der Bundesliga nicht geladen", e);
+            return false;
         }
     }
+
 
     /** Uebernimmt die Liste nur, wenn sie vollstaendig gueltig ist. */
     private boolean showTiles(String json) {

@@ -1,5 +1,7 @@
 package ch.floorba11.unihockeytv;
 
+import android.os.Bundle;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -13,23 +15,27 @@ import java.util.regex.Pattern;
 /** Ein Video der Mediathek: Livestream (laufend oder geplant), Highlight oder Wiederholung. */
 final class Item {
     static final String PLANNED = "geplant", HIGHLIGHT = "highlight", REPLAY = "wiederholung", LIVE = "live";
-    static final String SWISS = "https://myapp.swissunihockey.ch", IFF = "https://app.floorball.sport";
+    static final String SWISS = "https://myapp.swissunihockey.ch", IFF = "https://app.floorball.sport",
+            GERMANY = "https://saisonmanager.de";
     /** Zustand des Passes: noch nicht geprueft, gratis, gekauft oder zu kaufen. */
     static final String UNKNOWN = "", FREE = "gratis", OWNED = "da", NEEDED = "noetig";
     private static final Pattern FILE = Pattern.compile("([\\w.-]+)(\\?.*)?$");
     private static final long GAME_MS = 180 * 60 * 1000;
-    private static final int PERIOD_S = 20 * 60, FINISHED = 3;
+    static final int FINISHED = 3;
+    private static final int PERIOD_S = 20 * 60;
 
     final JSONObject json;
     final String kind, league, home, away, homeLogo, awayLogo, image;
     final long time;
-    final boolean iff;
+    /** Herkunft: IFF oder deutscher Saisonmanager, sonst Swiss Unihockey. */
+    final boolean iff, german;
 
     Item(JSONObject o, String kind) {
         json = o;
         this.kind = o.optBoolean("live") ? LIVE : kind;
         league = leagueName(o.optString("liga"));
         iff = o.optBoolean("iff");
+        german = o.optBoolean("de");
         home = iff ? Countries.german(o.optString("heim")) : o.optString("heim");
         away = iff ? Countries.german(o.optString("gast")) : o.optString("gast");
         homeLogo = o.optString("heimLogo");
@@ -44,12 +50,22 @@ final class Item {
         }
     }
 
-    String key() { return kind + (iff ? "iff" : "") + json.optInt("spiel") + "/" + json.optInt("medium"); }
+    String key() { return kind + (iff ? "iff" : german ? "de" : "") + json.optInt("spiel") + "/" + json.optInt("medium"); }
 
-    /** Nummern kommen auf beiden Seiten vor, darum gehoert die Seite dazu. */
-    boolean sameGame(Item o) { return iff == o.iff && json.optInt("spiel") == o.json.optInt("spiel"); }
+    /** Nummern kommen auf mehreren Seiten vor, darum gehoert die Seite dazu. */
+    boolean sameGame(Item o) { return iff == o.iff && german == o.german && json.optInt("spiel") == o.json.optInt("spiel"); }
 
-    String gameUrl() { return (iff ? IFF : SWISS) + "/game-view/" + json.optInt("spiel"); }
+    String gameUrl() {
+        if (json.has("adresse")) return json.optString("adresse"); // nur im Emulator-Test
+        if (german) return GERMANY + "/fd/" + json.optInt("ligaNr", 2447) + "/spiel/" + json.optInt("spiel");
+        return (iff ? IFF : SWISS) + "/game-view/" + json.optInt("spiel");
+    }
+
+    /** Adresse des Streams der Bundesliga (meist YouTube); leer, solange sie unbekannt ist. */
+    String link() { return json.optString("link"); }
+
+    /** Laufende Spiele, die man schauen kann; die obersten Ligen zuerst (siehe Library.streams). */
+    boolean isWatchable() { return (isTop() || iff || german) && hasStream() && !pass().equals(NEEDED); }
 
     /** Bei der IFF braucht man fuer Livestreams und Wiederholungen meist einen Pass, Highlights sind gratis. */
     boolean mayNeedPass() { return iff && !kind.equals(HIGHLIGHT) && hasStream(); }
@@ -93,15 +109,20 @@ final class Item {
      */
     boolean isBreak() {
         int s = clock(), max = json.optInt("uhrMax"), left = (PERIOD_S - s % PERIOD_S) % PERIOD_S;
+        if (isLive() && german) return period().contains("PAUSE");
         if (!isLive() || s == 0) return false;
         if (max > 0 && s >= max) return true;
         boolean standsLong = System.currentTimeMillis() - json.optLong("uhrZeit") > 4 * 60 * 1000;
         return !json.optBoolean("uhrLaeuft") && (left == 0 || left <= 60 && standsLong);
     }
 
-    /** «LIVE 34'», «PAUSE nach 1. Drittel»; ohne Stream «LÄUFT 34'». */
+    /** «2. DRITTEL», «1. DRITTELPAUSE»: Im Saisonmanager gibt es keine Spieluhr. */
+    private String period() { return json.optString("abschnitt").toUpperCase(Locale.GERMAN); }
+
+    /** «LIVE 34', «PAUSE nach 1. Drittel»; ohne Stream «LÄUFT 34'». */
     private String liveBadge() {
         int s = clock();
+        if (german) return isBreak() ? period() : ("LIVE  " + period()).trim();
         if (isBreak()) return s >= 3 * PERIOD_S ? "ENDE 3. DRITTEL" : "PAUSE NACH " + Math.max(1, Math.round((float) s / PERIOD_S)) + ". DRITTEL";
         return (hasStream() ? "LIVE" : "LÄUFT") + (s > 0 ? "  " + s / 60 + "'" : "");
     }
@@ -156,6 +177,27 @@ final class Item {
     String marker() {
         Matcher m = FILE.matcher(image);
         return kind.equals(HIGHLIGHT) && m.find() ? m.group(1) : "livestreams/";
+    }
+
+    /** Angaben fuer den Player. */
+    Bundle clip() {
+        Bundle b = new Bundle();
+        b.putString("key", key());
+        b.putString("url", url());
+        b.putInt("medium", json.optInt("medium"));
+        b.putString("image", image);
+        b.putString("video", marker());
+        b.putString("title", title());
+        b.putBoolean("youtube", german);
+        b.putString("link", link());
+        return b;
+    }
+
+    /** «Heute», «Morgen», «Mittwoch, 6. Januar» */
+    String day() {
+        String date = date();
+        return date.startsWith("Heute") || date.startsWith("Morgen") ? date.split(" ")[0]
+                : new SimpleDateFormat("EEEE, d. MMMM", Locale.GERMAN).format(new Date(time));
     }
 
     private static boolean sameDay(Calendar a, Calendar b) {

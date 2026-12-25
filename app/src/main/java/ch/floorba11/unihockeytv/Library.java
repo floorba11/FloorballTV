@@ -1,5 +1,6 @@
 package ch.floorba11.unihockeytv;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
@@ -25,17 +26,25 @@ import java.util.stream.Collectors;
 /** Alle bekannten Videos und die Favoriten, gespeichert auf dem Geraet. */
 final class Library {
     static final List<String> TOP = Arrays.asList("L-UPL Männer", "L-UPL Frauen", "NLB Männer", "NLB Frauen");
-    private static final int MAX_PER_KIND = 300, MAX_SCORES = 10, MAX_PASSES = 10;
+    private static final int MAX_PER_KIND = 400, MAX_SCORES = 10, MAX_PASSES = 10;
     private static final long MINUTE_MS = 60_000, PASS_RETRY_MS = 30 * MINUTE_MS, PASS_VALID_MS = 24 * 60 * MINUTE_MS,
             PASS_RANGE_MS = 45L * 24 * 60 * MINUTE_MS;
     private static final List<String> TOP_LEAGUES = Arrays.asList(
             "L-UPL Männer", "L-UPL Frauen", "Schweizer Cup Männer", "Schweizer Cup Frauen", "NLB Männer", "NLB Frauen");
 
+    private static Library shared;
+
     private final SharedPreferences prefs;
     private final Map<String, Item> items = new LinkedHashMap<>();
     private final Set<String> favorites;
 
-    Library(SharedPreferences prefs) {
+    /** Startbildschirm und Player teilen sich eine Sammlung. */
+    static Library get(Context c) {
+        if (shared == null) shared = new Library(c.getApplicationContext().getSharedPreferences("MainActivity", Context.MODE_PRIVATE));
+        return shared;
+    }
+
+    private Library(SharedPreferences prefs) {
         this.prefs = prefs;
         favorites = new HashSet<>(prefs.getStringSet("favoriten", Collections.emptySet()));
         try {
@@ -57,7 +66,7 @@ final class Library {
         Map<String, Item> before = new LinkedHashMap<>(items);
         if (kind.equals(Item.LIVE)) items.values().removeIf(i -> i.kind.equals(kind));
         if (kind.equals(Item.PLANNED)) {
-            items.values().removeIf(i -> i.kind.equals(kind) && (league == null ? !i.isTop() && !i.iff : i.league.equals(league)));
+            items.values().removeIf(i -> i.kind.equals(kind) && !i.german && (league == null ? !i.isTop() && !i.iff : i.league.equals(league)));
         }
         for (Item i : fresh) {
             Item old = before.get(i.key());
@@ -72,13 +81,34 @@ final class Library {
         save();
     }
 
+    /** Ganzer Spielplan der Bundesliga; was wir ueber laufende Spiele wissen, bleibt. */
+    void germanSchedule(List<Item> fresh) {
+        Map<String, Item> before = new LinkedHashMap<>(items);
+        items.values().removeIf(i -> i.german && i.kind.equals(Item.PLANNED) && !i.isLive());
+        for (Item i : fresh) {
+            Item old = before.get(i.key());
+            if (old != null) copy(old.json, i.json, "status", "heimTore", "gastTore", "abschnitt", "link", "ligaNr");
+            items.put(i.key(), i);
+        }
+        save();
+    }
+
+    /** Heutige Spiele der Bundesliga und Aufzeichnungen der letzten Tage. */
+    void germanLive(List<Item> fresh) {
+        for (Item i : fresh) {
+            if (i.kind.equals(Item.REPLAY)) items.remove(Item.PLANNED + i.key().substring(Item.REPLAY.length()));
+            if (!i.kind.equals(Item.REPLAY) || !i.image.isEmpty()) items.put(i.key(), i); // ohne Video keine Aufzeichnung
+        }
+        save();
+    }
+
     private void save() {
         JSONArray a = new JSONArray();
         for (Item i : items.values()) a.put(i.json);
         prefs.edit().putString("medien", a.toString()).apply();
     }
 
-    private static boolean important(Item i) { return i.isTop() || i.iff; }
+    private static boolean important(Item i) { return i.isTop() || i.iff || i.german; }
 
     boolean isEmpty() { return items.isEmpty(); }
 
@@ -89,6 +119,8 @@ final class Library {
     List<Item> currentGames() {
         return games(i -> (i.isTop() || i.iff) && i.isLive(), MAX_SCORES);
     }
+
+    boolean hasGermanGame() { return items.values().stream().anyMatch(i -> i.german && i.isLive()); }
 
     /** IFF-Spiele, bei denen unbekannt ist, ob es einen Pass braucht. Das Naechste zuerst. */
     List<Item> gamesWithoutPassInfo() {
@@ -143,10 +175,11 @@ final class Library {
         save();
     }
 
-    private static void copyPass(JSONObject from, JSONObject to) {
+    private static void copyPass(JSONObject from, JSONObject to) { copy(from, to, "pass", "passZeit"); }
+
+    private static void copy(JSONObject from, JSONObject to, String... keys) {
         try {
-            to.put("pass", from.opt("pass"));
-            to.put("passZeit", from.opt("passZeit"));
+            for (String key : keys) to.put(key, from.opt(key));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -162,6 +195,21 @@ final class Library {
                 .collect(Collectors.toList());
     }
 
+    /** Andere Spiele, zu denen man jetzt umschalten kann. */
+    List<Item> running() { return streams(i -> i.isWatchable() && i.isLive()); }
+
+    /** Kommende und laufende Livestreams nach Tag, hoechstens so viele Tage. */
+    Map<String, List<Item>> programme(int days) {
+        Map<String, List<Item>> all = new LinkedHashMap<>();
+        items.values().stream().filter(i -> (i.isTop() || i.iff || i.german) && i.hasStream() && (i.isLive() || i.isUpcoming()))
+                .sorted((a, b) -> Long.compare(a.time, b.time)).forEach(i -> {
+                    if (all.size() < days || all.containsKey(i.day())) all.computeIfAbsent(i.day(), d -> new ArrayList<>());
+                    List<Item> day = all.get(i.day());
+                    if (day != null && day.stream().noneMatch(i::sameGame)) day.add(i);
+                });
+        return all;
+    }
+
     /** Neuste zuerst. */
     List<Item> videos(String kind, Predicate<Item> filter) {
         long now = System.currentTimeMillis();
@@ -170,7 +218,7 @@ final class Library {
     }
 
     List<String> leagues() {
-        List<String> all = items.values().stream().filter(i -> !i.iff).map(i -> i.league).filter(l -> !l.isEmpty()).distinct()
+        List<String> all = items.values().stream().filter(i -> !i.iff && !i.german).map(i -> i.league).filter(l -> !l.isEmpty()).distinct()
                 .sorted().collect(Collectors.toList());
         all.sort((a, b) -> rank(a) - rank(b)); // stabil: sonst alphabetisch
         return all;

@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: { teil: [mediathek, livescore, player, webseite] } # gleichzeitig, jeder Teil in seinem Emulator
+      matrix: { teil: [mediathek, livescore, player, webseite, bundesliga] } # gleichzeitig, jeder Teil in seinem Emulator
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

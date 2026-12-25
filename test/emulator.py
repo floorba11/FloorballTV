@@ -79,13 +79,66 @@ def bright():
     return round(sum(p > 60 for p in img.getdata()) / (96 * 54), 2)
 
 
+def halves():
+    """Wie bright(), fuer die linke und die rechte Haelfte."""
+    img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L").resize((96, 54))
+    return [round(sum(p > 60 for p in img.crop((x, 0, x + 48, 54)).getdata()) / (48 * 54), 3) for x in (0, 48)]
+
+
+def unterschieben(spiele):
+    """Der App erfundene Spiele als gespeicherte Mediathek geben."""
+    open("prefs.xml", "w").write("<map><string name=\"medien\">" + html.escape(json.dumps(spiele)) + "</string></map>")
+    adb("push", "prefs.xml", "/data/local/tmp/prefs.xml")
+    sh(f"am force-stop {PKG}; chmod 644 /data/local/tmp/prefs.xml; run-as {PKG} mkdir -p shared_prefs;"
+       f" run-as {PKG} cp /data/local/tmp/prefs.xml shared_prefs/MainActivity.xml")
+
+
+def laufend(nr, heim, minute, laeuft, now, **mehr):
+    """Laufendes Spiel, dessen Livestream vom Testserver kommt."""
+    return dict(spiel=nr, medium=0, live=False, liga="L-UPL Männer", zeit=now - 3600_000, heim=heim, gast="Gast", heimLogo="", gastLogo="",
+                heimTore="3", gastTore="2", bild="", stream=True, art="geplant", status=2, uhr=minute * 60, uhrMax=3600, uhrLaeuft=laeuft,
+                uhrZeit=now, adresse="http://localhost:8000/spiel.html?daten=hls/video.m3u8") | mehr
+
+
+def bundesliga():
+    """Spielplan, Seite «Heute live» und YouTube, alles mit den echten Seiten."""
+    adb("logcat", "-c")
+    sh(f"am start -n {PKG}/.MainActivity")
+    log = ""
+    for _ in range(50):
+        time.sleep(4)
+        log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
+        if "Bundesliga: " in log: break
+    m = re.search(r'name="medien">(.*?)</string>', sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))
+    media = [i for i in json.loads(html.unescape(m[1])) if i.get("de")] if m else []
+    kinds = collections.Counter((i["liga"], i["art"]) for i in media)
+    print("INFO: Bundesliga", dict(kinds), re.findall(r"Bundesliga: .*", log)[:3], flush=True)
+    for liga in ("Bundesliga Männer", "Bundesliga Frauen"):
+        check("Spielplan " + liga, kinds[liga, "geplant"] >= 10, kinds[liga, "geplant"])
+    check("Alle Teams der Bundesliga mit Logo", all(i["heimLogo"] and i["gastLogo"] for i in media if i["liga"].startswith("Bundesliga")))
+    vod = [i for i in media if i["art"] == "wiederholung"]
+    print("INFO: Aufzeichnungen", [(i["liga"], i["heim"], i["gast"], i["heimTore"], i["gastTore"], i["link"], time.strftime("%d.%m. %H:%M", time.localtime(i["zeit"] / 1000))) for i in vod][:4], flush=True)
+    check("Heute live gelesen", "Bundesliga: " in log)
+    key(*["DPAD_RIGHT"] * 4, wait=1); time.sleep(3); shot("30-bundesliga"); t = texts()
+    check("Reiter Bundesliga", "DE" in t and "gratis auf YouTube" in t, t[:300])
+    key("DPAD_DOWN", "DPAD_DOWN", wait=2); time.sleep(2); shot("31-aufzeichnungen")
+    adb("logcat", "-c")
+    link = vod[0]["link"] if vod else "https://www.youtube.com/watch?v=-lnnhHgtkQU"
+    sh(f"am start -n {PKG}/.VideoActivity --ez youtube true --es link '{link}' --es url https://saisonmanager.de/live --es title YouTube-Test")
+    time.sleep(25); shot("32-youtube")
+    log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
+    print("INFO: YouTube", [l.split("UnihockeyTV: ")[-1] for l in log.splitlines() if "UnihockeyTV" in l][-5:], flush=True)
+    check("YouTube spielt", "Erstes Bild: YouTube" in log)
+    key("DPAD_CENTER", wait=2); shot("33-youtube-pause")
+
+
 def mediathek():
     """Startbildschirm mit der echten Mediathek, Reiter, Favoriten, Suche."""
     # Startbildschirm mit der echten Mediathek
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(6); shot("1-laden")
     media, start = [], time.time()
     kinds = collections.Counter()
-    while time.time() - start < 240 and (not kinds["wiederholung"] or not any(i["art"] == "wiederholung" and not i.get("iff") for i in media)):
+    while time.time() - start < 240 and (not kinds["wiederholung"] or not any(i["art"] == "wiederholung" and not i.get("iff") and not i.get("de") for i in media)):
         time.sleep(3)
         prefs = sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml")
         m = re.search(r'name="medien">(.*?)</string>', prefs)
@@ -101,7 +154,7 @@ def mediathek():
     print("INFO: IFF", dict(welt), flush=True)
     check("IFF Highlights und Wiederholungen der WM", welt["WM Männer 2026", "highlight"] >= 8 and welt["WM Männer 2026", "wiederholung"] >= 8)
     check("IFF kommende Spiele", welt["Champions Cup 2027", "geplant"] >= 2)
-    media = [i for i in media if not i.get("iff")]
+    media = [i for i in media if not i.get("iff") and not i.get("de")]
     top = collections.Counter((kurz(i), i["art"], i.get("stream")) for i in media if kurz(i) in TOP)
     for k, v in sorted(top.items(), key=str):
         print("INFO: oberste Ligen", k, v)
@@ -118,13 +171,17 @@ def mediathek():
     time.sleep(2); shot("2-start")
     key("DPAD_DOWN", wait=2); shot("3-live")
     key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", wait=2); shot("4-highlights")
+    # Programm
+    key("BACK", "DPAD_RIGHT", wait=2); shot("4b-programm"); t = texts(); print("INFO: Programm", t[:700], flush=True)
+    check("Programm nach Tagen", len(re.findall(r"(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d+\. \w+|Heute|Morgen", t)) >= 1, t[:300])
+    key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN", wait=1.5); shot("4c-programm")
     # Ligen
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=2); shot("5-ligen")
     # Favoriten: ersten Verein waehlen
     key("BACK", "DPAD_RIGHT", wait=2); shot("5b-iff"); t = texts()
     check("IFF gekennzeichnet", "| IFF | Nokian" in t and "MIT PASS" in t, t[:400])
     key("DPAD_DOWN", wait=2); key("DPAD_DOWN", "DPAD_DOWN", wait=2); shot("5c-iff-spiele")
-    key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_CENTER", wait=2); shot("6-favoriten")
+    key("BACK", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_CENTER", wait=2); shot("6-favoriten")
     check("Favorit gespeichert", 'name="favoriten"' in sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))
     # Suche nach «CH»: C ist zwei rechts von A, H fuenf weiter
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", wait=2)
@@ -153,10 +210,7 @@ def livescore():
     fake = [spiel(110138, "Beendet", 0, 0, False, True), spiel(999000001, "Pausierend", 20, 60, False, True),
             spiel(999000002, "Laufend", 34, 60, True, True), spiel(999000003, "Streamlos", 10, 60, True, False),
             iff(999000004, "Sweden", "da"), iff(999000005, "Switzerland", "noetig"), iff(999000006, "Latvia", "gratis"), iff(999000007, "Finland", "")]
-    prefs = "<map><string name=\"medien\">" + html.escape(json.dumps(fake)) + "</string></map>"
-    open("prefs.xml", "w").write(prefs)
-    adb("push", "prefs.xml", "/data/local/tmp/prefs.xml")
-    sh(f"chmod 644 /data/local/tmp/prefs.xml; run-as {PKG} mkdir -p shared_prefs; run-as {PKG} cp /data/local/tmp/prefs.xml shared_prefs/MainActivity.xml")
+    unterschieben(fake)
 
     adb("logcat", "-c")
     sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12); shot("15-livescore")
@@ -174,7 +228,7 @@ def livescore():
     check("Beendetes Spiel verschwindet", "Beendet –" not in t and "Laufend –" in t, t[:200])
     key("DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=1.5); t = texts(); shot("16-pause-frage")
     check("Frage bei Pause", "gerade Pause" in t, t[:200])
-    key("BACK", "BACK", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5); t = texts(); shot("17-paesse")
+    key("BACK", "BACK", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5); t = texts(); shot("17-paesse")
     check("Paesse gekennzeichnet", all(x in t for x in ["PASS ✓", "PASS NÖTIG", "GRATIS", "Schweden", "IFF"]), t[:500])
 
 
@@ -194,12 +248,27 @@ def player():
         print("INFO:", source, [l.split("UnihockeyTV: ")[-1] for l in log.splitlines() if "UnihockeyTV" in l][-5:], flush=True)
         return "Erstes Bild" in log
 
+    now = int(time.time() * 1000)
+    unterschieben([laufend(999000011, "Zweites", 34, True, now, heimTore="4", gastTore="1"),
+                   laufend(999000012, "Pausierend", 20, False, now)])
     ok = native("video.mp4", 7); shot("20-player"); b = bright()
     check("Eigener Player zeigt das Video", ok and b > 0.5, b)
     key("DPAD_CENTER", wait=2); a = stand(); check("Player: OK haelt an", a and a[0] == "Pause", a); shot("21-player-pause")
     key("DPAD_RIGHT", "DPAD_RIGHT", wait=2); c = stand(); check("Player: rechts spult vor", a and c and c[1] - a[1] == 20, c)
     key("DPAD_LEFT", wait=2); d = stand(); check("Player: links spult zurueck", d and c[1] - d[1] == 10, d)
     key("DPAD_CENTER", wait=2); a = stand(); check("Player: OK spielt weiter", a and a[0] == "Läuft", a)
+    # Andere laufende Spiele: umschalten und zwei nebeneinander
+    key("DPAD_DOWN", wait=2); t = texts(); shot("24-umschalten")
+    check("Leiste zeigt die laufenden Spiele", "Andere Spiele" in t and re.search(r"LIVE  3\d'", t) and "4:1" in t and "PAUSE NACH 1" in t, t[:400])
+    check("Laufendes vor Pause", 0 <= t.find("Zweites –") < t.find("Pausierend –"))
+    key("DPAD_UP", wait=1); time.sleep(12); shot("25-nebeneinander"); b = halves()
+    check("Zwei Videos nebeneinander", min(b) > 0.35, b)
+    x = halves(); time.sleep(2); check("Beide Videos laufen", b != x, (b, x))
+    key("DPAD_RIGHT", wait=1.5); t = texts(); shot("26-ton-rechts"); check("Ton wechseln", re.search(r"🔊 Zweites", t), t[:200])
+    key("DPAD_CENTER", wait=3); t = texts(); shot("27-gross"); b = bright()
+    check("Gewaehltes Spiel gross", "Zweites" in t and "Heim-Gast" not in t and b > 0.5, (b, t[:200]))
+    key("DPAD_DOWN", "DPAD_CENTER", wait=2); time.sleep(8); t = texts(); shot("28-umgeschaltet")
+    check("Umschalten auf ein anderes Spiel", ".VideoActivity" in sh("dumpsys activity activities | grep -i resumedactivity") and bright() > 0.5, t[:200])
     key("BACK", wait=2)
     ok = native("hls/video.m3u8", 7); b = bright(); check("Eigener Player mit HLS", ok and b > 0.5, b)
     key("BACK", wait=2)
@@ -240,7 +309,7 @@ def webseite():
     key("BACK"); time.sleep(1)
     check("Zurueck verlaesst das Video", ".WebActivity" not in sh("dumpsys activity activities | grep -i resumedactivity"))
 
-TEILE = {"mediathek": mediathek, "livescore": livescore, "player": player, "webseite": webseite}
+TEILE = {"bundesliga": bundesliga, "mediathek": mediathek, "livescore": livescore, "player": player, "webseite": webseite}
 failed = []
 sh("wm size 1920x1080"); sh("wm density 320")
 sh("settings put system accelerometer_rotation 0")

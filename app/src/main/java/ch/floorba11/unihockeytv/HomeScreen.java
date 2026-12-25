@@ -28,10 +28,10 @@ import java.util.function.Predicate;
  * Videos, unten Reihen. Die Fernbedienung wird hier ganz selbst ausgewertet.
  */
 final class HomeScreen extends FrameLayout {
-    private static final String START = "Start", WORLD = "IFF", LEAGUES = "Ligen", FAVORITES = "Favoriten", SEARCH = "Suche", MORE = "Mehr";
-    private static final String[] TABS = {START, LEAGUES, WORLD, FAVORITES, SEARCH, MORE};
+    private static final String START = "Start", PROGRAMME = "Programm", WORLD = "IFF", GERMANY = "Bundesliga", LEAGUES = "Ligen", FAVORITES = "Favoriten", SEARCH = "Suche", MORE = "Mehr";
+    private static final String[] TABS = {START, PROGRAMME, LEAGUES, WORLD, GERMANY, FAVORITES, SEARCH, MORE};
     private static final String[] KEYS = {"ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "ÄÖÜ0123456789"};
-    private static final int HERO = 262, ROW_ITEMS = 24, CLUBS_PER_ROW = 7, SLIDES = 6;
+    private static final int HERO = 262, ROW_ITEMS = 24, CLUBS_PER_ROW = 7, SLIDES = 6, DAYS = 7;
     private static final long SLIDE_MS = 8000;
 
     private final Activity activity;
@@ -128,6 +128,7 @@ final class HomeScreen extends FrameLayout {
         }
         LayoutParams tp = new LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         tp.topMargin = ui.dp(16);
+        tp.leftMargin = ui.dp(36); // links steht der Name, rechts nur die Uhr
         addView(tabs, tp);
         SpannableString name = new SpannableString("UNIHOCKEY TV");
         name.setSpan(new ForegroundColorSpan(Ui.RED), 10, 12, 0);
@@ -291,6 +292,13 @@ final class HomeScreen extends FrameLayout {
                         library.videos(Item.HIGHLIGHT, i -> i.iff)));
                 addVideos("Wiederholungen", library.videos(Item.REPLAY, Item::isTop));
                 break;
+            case PROGRAMME:
+                library.programme(DAYS).forEach(this::addVideos);
+                break;
+            case GERMANY:
+                addVideos("Live und demnächst", library.streams(i -> i.german), true);
+                addVideos("Aufzeichnungen", library.videos(Item.REPLAY, i -> i.german));
+                break;
             case WORLD:
                 addVideos("Live und demnächst", library.streams(i -> i.iff), true);
                 for (String name : library.tournaments()) {
@@ -302,8 +310,9 @@ final class HomeScreen extends FrameLayout {
                 buildLeagues();
                 break;
             case FAVORITES:
-                addAll(i -> (i.isTop() || i.iff) && library.isFavorite(i));
+                addAll(i -> (i.isTop() || i.iff || i.german) && library.isFavorite(i));
                 buildClubs("Teams auswählen", Item::isTop);
+                buildClubs("Teams der Bundesliga auswählen", i -> i.german && i.league.startsWith("Bundesliga"));
                 buildClubs("Internationale Teams auswählen", i -> i.iff);
                 break;
             case SEARCH:
@@ -574,6 +583,14 @@ final class HomeScreen extends FrameLayout {
             case WORLD:
                 heroTitle.setText("International");
                 heroInfo.setText(status);
+                break;
+            case PROGRAMME:
+                heroTitle.setText("Programm");
+                heroInfo.setText(library.isEmpty() ? status : "Alle Livestreams der nächsten Spieltage: Schweiz, IFF und Bundesliga");
+                break;
+            case GERMANY:
+                heroTitle.setText("Bundesliga");
+                heroInfo.setText("Deutschland, Frauen und Männer. Alle Heimspiele laufen gratis auf YouTube.");
                 break;
             case LEAGUES:
                 heroTitle.setText(league == null ? "Ligen" : league);

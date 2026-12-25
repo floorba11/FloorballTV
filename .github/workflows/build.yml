@@ -2,7 +2,7 @@ name: App bauen
 on:
   push:
     branches: [main]
-    paths-ignore: [kacheln.json, README.md, .gitignore, app/src/main/assets/turniere.json, tools/**, test/**, .github/**]
+    paths-ignore: [kacheln.json, README.md, .gitignore, app/src/main/assets/turniere.json, app/src/main/assets/bundesliga.json, tools/**, test/**, .github/**]
   workflow_dispatch:
 permissions:
   contents: write # fuer das Release

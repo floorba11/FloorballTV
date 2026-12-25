@@ -58,10 +58,10 @@ final class Ui {
         return t;
     }
 
-    /** «IFF» und der Zustand des Passes; bei Schweizer Spielen leer. */
+    /** «IFF» und der Zustand des Passes; «DE» bei der Bundesliga; bei Schweizer Spielen leer. */
     LinearLayout marks(Item i) {
         LinearLayout box = new LinearLayout(c);
-        if (!i.iff) return box;
+        if (!i.iff && !i.german) return box;
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(WRAP, WRAP);
         p.leftMargin = dp(5);
         String pass = i.passBadge();
@@ -70,7 +70,7 @@ final class Ui {
             boolean needed = i.pass().equals(Item.NEEDED);
             box.addView(chip(pass, ok ? GREEN : needed ? GOLD : Color.argb(190, 20, 22, 28), needed ? Color.BLACK : ok ? Color.WHITE : GOLD), p);
         }
-        box.addView(chip("IFF", BLUE, Color.WHITE), p);
+        box.addView(chip(i.iff ? "IFF" : "DE", i.iff ? BLUE : Color.rgb(20, 22, 28), i.iff ? Color.WHITE : GOLD), p);
         return box;
     }
 
@@ -164,7 +164,7 @@ final class Ui {
     TextView pill(String label, boolean marked) {
         TextView t = text(label, 14, Color.WHITE, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        t.setPadding(dp(13), dp(8), dp(13), dp(8));
         focusable(t, WRAP, 4, 1.06f, on -> stylePill(t, on, t.isSelected()));
         t.setSelected(marked);
         stylePill(t, false, marked);
@@ -229,7 +229,7 @@ final class Ui {
         return g;
     }
 
-    private GradientDrawable stroke(int radius) {
+    GradientDrawable stroke(int radius) {
         GradientDrawable g = shape(Color.TRANSPARENT, radius);
         g.setStroke(dp(2.5f), Color.WHITE);
         return g;

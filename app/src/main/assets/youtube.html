@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>html,body,#video{margin:0;width:100%;height:100%;background:#000;overflow:hidden;border:0}</style></head>
+<body><div id="video"></div>
+<!-- Offizieller eingebetteter Player von YouTube, gesteuert durch YoutubePane. -->
+<script>
+let player, ready = false, error = 0;
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('video', {
+    width: '100%', height: '100%', videoId: '%VIDEO%',
+    playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, fs: 0, iv_load_policy: 3, disablekb: 1, hl: 'de',
+      origin: location.origin, widget_referrer: location.origin },
+    events: {
+      onReady: () => { ready = true; sound(wanted); player.playVideo(); },
+      onError: e => { error = e.data; }
+    }
+  });
+}
+let wanted = true;
+function sound(on) { wanted = on; if (ready) on ? player.unMute() : player.mute(); }
+function play(on) { if (ready) on ? player.playVideo() : player.pauseVideo(); }
+function jump(s) { if (ready) player.seekTo(Math.max(0, player.getCurrentTime() + s), true); }
+function stand() {
+  return JSON.stringify(ready ? { s: player.getPlayerState(), t: player.getCurrentTime() || 0, d: player.getDuration() || 0,
+    l: !!(player.getVideoData() || {}).isLive, q: player.getPlaybackQuality(), e: error } : { s: -1, e: error });
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="error = -1"></script>
+</body></html>
