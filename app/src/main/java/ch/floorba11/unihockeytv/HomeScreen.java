@@ -53,8 +53,8 @@ final class HomeScreen extends FrameLayout {
     private Item hero;
 
     HomeScreen(Activity a, Library library, Runnable phone, Consumer<Item> play) {
-        this.phone = phone;
         super(a);
+        this.phone = phone;
         activity = a;
         this.library = library;
         this.play = play;
