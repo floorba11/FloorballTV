@@ -1,14 +1,18 @@
 package ch.floorba11.unihockeytv;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.net.http.HttpResponseCache;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.LruCache;
 import android.widget.ImageView;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -32,6 +36,15 @@ final class Images {
     };
 
     private Images() { }
+
+    /** Logos und Vorschaubilder auf dem Geraet behalten, damit sie nicht bei jedem Blaettern neu geladen werden. */
+    static void keepOnDisk(Context c) {
+        try {
+            if (HttpResponseCache.getInstalled() == null) HttpResponseCache.install(new File(c.getCacheDir(), "bilder"), 60 << 20);
+        } catch (IOException e) {
+            Log.w("UnihockeyTV", "Bilder werden nicht gespeichert", e);
+        }
+    }
 
     static void into(ImageView view, String url, int widthPx) {
         view.setTag(url); // ein spaeter eintreffendes altes Bild darf das neue nicht ersetzen

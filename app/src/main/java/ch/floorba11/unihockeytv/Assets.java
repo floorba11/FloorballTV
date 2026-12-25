@@ -24,6 +24,7 @@ final class Assets {
     /** Nicht auf dem UI-Thread aufrufen. */
     static String download(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setUseCaches(false); // nur Bilder kommen aus dem Speicher (siehe Images.keepOnDisk)
         c.setConnectTimeout(8000);
         c.setReadTimeout(15000);
         try (InputStream in = c.getInputStream()) {

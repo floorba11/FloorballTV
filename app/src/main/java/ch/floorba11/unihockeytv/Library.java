@@ -250,6 +250,30 @@ final class Library {
         return sorted;
     }
 
+    /** Spiele eines Teams; gibt es solche aus den wichtigen Ligen, dann ohne Junioren und zweite Mannschaften. */
+    Predicate<Item> team(String name) {
+        Predicate<Item> plays = i -> i.home.equals(name) || i.away.equals(name);
+        boolean top = items.values().stream().anyMatch(i -> important(i) && plays.test(i));
+        return i -> plays.test(i) && (!top || important(i));
+    }
+
+    /** «L-UPL Männer  ·  Letzte Spiele: 5:4 Sieg, 3:6 Niederlage»; das eigene Resultat steht vorne. */
+    String record(String name) {
+        List<Item> done = new ArrayList<>();
+        items.values().stream().filter(team(name)).filter(i -> !i.isLive() && !i.score().isEmpty())
+                .sorted((a, b) -> Long.compare(b.time, a.time)).forEach(i -> { if (done.stream().noneMatch(i::sameGame)) done.add(i); });
+        String leagues = items.values().stream().filter(team(name)).map(i -> i.league).distinct().limit(3).collect(Collectors.joining(", "));
+        String last = done.stream().limit(4).map(i -> {
+            String[] goals = i.score().split(":");
+            boolean home = i.home.equals(name);
+            int own = number(goals[home ? 0 : 1]), other = number(goals[home ? 1 : 0]);
+            return own + ":" + other + (own > other ? " Sieg" : own < other ? " Niederlage" : "");
+        }).collect(Collectors.joining(", "));
+        return leagues + (last.isEmpty() ? "" : "\nZuletzt: " + last);
+    }
+
+    private static int number(String s) { return s.matches("\\d{1,3}") ? Integer.parseInt(s) : 0; }
+
     boolean isFavorite(String name) { return favorites.contains(name); }
 
     boolean isFavorite(Item i) { return isFavorite(i.home) || isFavorite(i.away) || isFavorite(i.league); }

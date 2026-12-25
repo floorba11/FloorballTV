@@ -37,7 +37,7 @@ def js(code, url_part=""):
     sock = re.findall(r"@(webview_devtools_remote_\d+)", sh("cat /proc/net/unix"))
     adb("forward", "tcp:9222", "localabstract:" + sock[-1])
     pages = json.load(urllib.request.urlopen("http://127.0.0.1:9222/json"))
-    page = next(p for p in pages if p["type"] == "page" and url_part in p["url"])
+    page = next(p for p in pages if p["type"] == "page" and url_part in p["url"] + " " + p.get("title", ""))
     ws = websocket.create_connection(page["webSocketDebuggerUrl"], suppress_origin=True, timeout=30)
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
                         "params": {"expression": code, "returnByValue": True, "awaitPromise": True}}))
@@ -119,7 +119,7 @@ def bundesliga():
     vod = [i for i in media if i["art"] == "wiederholung"]
     print("INFO: Aufzeichnungen", [(i["liga"], i["heim"], i["gast"], i["heimTore"], i["gastTore"], i["link"], time.strftime("%d.%m. %H:%M", time.localtime(i["zeit"] / 1000))) for i in vod][:4], flush=True)
     check("Heute live gelesen", "Bundesliga: " in log)
-    time.sleep(3); key("DPAD_DOWN", "BACK", *["DPAD_RIGHT"] * 4, wait=1); time.sleep(3); shot("30-bundesliga"); t = texts()
+    time.sleep(3); key("DPAD_DOWN", "BACK", *["DPAD_RIGHT"] * 4, wait=1); time.sleep(8); shot("30-bundesliga"); t = texts()
     check("Reiter Bundesliga", "DE" in t and "gratis auf YouTube" in t, t[:300])
     key("DPAD_DOWN", "DPAD_DOWN", wait=2); time.sleep(2); shot("31-aufzeichnungen")
     # YouTube sperrt die Server von GitHub oft («Ich bin kein Roboter»), darum nur ein Hinweis statt eines Fehlers.
@@ -138,8 +138,8 @@ def bundesliga():
     log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
     check("YouTube-Ablauf", "Erstes Bild: YouTube" in log and b > 0.5, b)
     zeit = "[player.getPlayerState(), Math.round(player.getCurrentTime()), player.isMuted()]"
-    key("DPAD_CENTER", wait=1); a = js(zeit, "unihockeytv"); check("YouTube anhalten", a[0] == 2, a)
-    key("DPAD_RIGHT", wait=1); c = js(zeit, "unihockeytv"); check("YouTube spulen", c[1] - a[1] == 10 and not c[2], (a, c))
+    key("DPAD_CENTER", wait=1); a = js(zeit, "YouTube-Player"); check("YouTube anhalten", a[0] == 2, a)
+    key("DPAD_RIGHT", wait=1); c = js(zeit, "YouTube-Player"); check("YouTube spulen", c[1] - a[1] == 10 and not c[2], (a, c))
     key("BACK", wait=1)
 
 
@@ -188,6 +188,13 @@ def mediathek():
     key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN", wait=1.5); shot("4c-programm")
     # Ligen
     key("BACK", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_CENTER", wait=2); shot("5-ligen")
+    # Teamseite ueber das Menue eines Spiels
+    key("BACK", "DPAD_LEFT", "DPAD_LEFT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_CENTER", wait=1.5); time.sleep(1); shot("5d-menue"); t = texts()
+    check("Menue mit Teamseite", "Teamseite" in t, t[:300])
+    key("DPAD_CENTER", wait=2); shot("5e-team"); t = texts()
+    check("Teamseite", "Team merken" in t and "Nächste Spiele" in t, t[:500])
+    key("DPAD_DOWN", "DPAD_DOWN", wait=2); shot("5f-team-highlights")
+    key("BACK", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5)
     # Favoriten: ersten Verein waehlen
     key("BACK", "DPAD_RIGHT", wait=2); shot("5b-iff"); t = texts()
     check("IFF gekennzeichnet", "| IFF | Nokian" in t and "MIT PASS" in t, t[:400])

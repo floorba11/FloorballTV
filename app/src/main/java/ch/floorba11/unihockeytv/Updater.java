@@ -77,6 +77,7 @@ final class Updater {
 
     private static InputStream open(String file) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(BASE + file).openConnection();
+        h.setUseCaches(false);
         h.setConnectTimeout(8000);
         h.setReadTimeout(20000);
         return h.getInputStream();

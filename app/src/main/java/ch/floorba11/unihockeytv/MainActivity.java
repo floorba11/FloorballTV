@@ -51,6 +51,7 @@ public class MainActivity extends Activity implements Feed.Listener {
         super.onCreate(state);
         dpm = getSystemService(DevicePolicyManager.class);
         admin = new ComponentName(this, AdminReceiver.class);
+        Images.keepOnDisk(this);
         library = Library.get(this);
         if (!setTournaments(getPreferences(MODE_PRIVATE).getString("turniere", ""))) setTournaments(Assets.read(this, "turniere.json"));
         home = new HomeScreen(this, library, i -> startActivity(new Intent(this, VideoActivity.class).putExtras(i.clip())));

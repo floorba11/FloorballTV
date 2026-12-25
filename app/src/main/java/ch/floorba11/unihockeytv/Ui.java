@@ -149,7 +149,7 @@ final class Ui {
 
         TextView title = text((favorite ? "★ " : "") + i.title(), large ? 15 : 13, Color.WHITE, true);
         title.setPadding(dp(2), dp(8), 0, 0);
-        TextView info = text(i.league + (!i.hasStream() ? "  ·  ohne Livestream" : i.isUpcoming() || i.isLive() ? "" : "  ·  " + i.date()), 11.5f, GREY, false);
+        TextView info = text(i.league + (!i.hasStream() ? "  ·  ohne Livestream" : i.isUpcoming() || i.isLive() ? "" : "  ·  " + i.date() + (i.score().isEmpty() ? "" : "  ·  " + i.score())), 11.5f, GREY, false);
         info.setPadding(dp(2), dp(1), 0, 0);
         card.addView(title);
         card.addView(info);

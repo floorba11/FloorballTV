@@ -48,7 +48,7 @@ final class HomeScreen extends FrameLayout {
     private final List<View> moreTiles = new ArrayList<>();
     private final Runnable loadBackdrop = this::loadBackdrop, nextSlide = this::nextSlide;
     private int slide;
-    private String tab = START, league, query = "", status = "Videos werden geladen …";
+    private String tab = START, league, team, query = "", status = "Videos werden geladen …";
     private Item hero;
 
     HomeScreen(Activity a, Library library, Consumer<Item> play) {
@@ -92,6 +92,7 @@ final class HomeScreen extends FrameLayout {
         heroTitle.setPadding(0, ui.dp(6), 0, 0);
         text.addView(heroTitle, new LinearLayout.LayoutParams(ui.dp(450), Ui.WRAP));
         heroInfo = ui.text("", 14, Color.argb(215, 255, 255, 255), false);
+        heroInfo.setSingleLine(false);
         heroInfo.setPadding(0, ui.dp(4), 0, 0);
         text.addView(heroInfo);
         heroHint = ui.text("", 12, Ui.GREY, false);
@@ -186,6 +187,10 @@ final class HomeScreen extends FrameLayout {
 
     /** Zurueck: zuerst zu den Reitern, dann auf Start. true = verarbeitet. */
     boolean back() {
+        if (team != null) {
+            closeTeam();
+            return true;
+        }
         if (focusedRow() >= 0) {
             tabView().requestFocus();
             scroll.smoothScrollTo(0, 0);
@@ -260,6 +265,7 @@ final class HomeScreen extends FrameLayout {
 
     private void select(String name) {
         tab = name;
+        team = null;
         slide = 0;
         build();
         scroll.scrollTo(0, 0);
@@ -281,6 +287,11 @@ final class HomeScreen extends FrameLayout {
         rows.clear();
         content.removeAllViews();
         hero = null;
+        if (team != null) {
+            buildTeam();
+            showPageHero();
+            return;
+        }
         switch (tab) {
             case START:
                 addVideos("Live und demnächst", library.streams(i -> i.isTop() || i.iff && i.isLive()), true);
@@ -298,6 +309,7 @@ final class HomeScreen extends FrameLayout {
             case GERMANY:
                 addVideos("Live und demnächst", library.streams(i -> i.german), true);
                 addVideos("Aufzeichnungen", library.videos(Item.REPLAY, i -> i.german));
+                buildClubs("Teams", i -> i.german && i.league.startsWith("Bundesliga"), this::openTeam);
                 break;
             case WORLD:
                 addVideos("Live und demnächst", library.streams(i -> i.iff), true);
@@ -311,9 +323,9 @@ final class HomeScreen extends FrameLayout {
                 break;
             case FAVORITES:
                 addAll(i -> (i.isTop() || i.iff || i.german) && library.isFavorite(i));
-                buildClubs("Teams auswählen", Item::isTop);
-                buildClubs("Teams der Bundesliga auswählen", i -> i.german && i.league.startsWith("Bundesliga"));
-                buildClubs("Internationale Teams auswählen", i -> i.iff);
+                buildClubs("Teams auswählen", Item::isTop, this::toggleClub);
+                buildClubs("Teams der Bundesliga auswählen", i -> i.german && i.league.startsWith("Bundesliga"), this::toggleClub);
+                buildClubs("Internationale Teams auswählen", i -> i.iff, this::toggleClub);
                 break;
             case SEARCH:
                 buildKeyboard();
@@ -342,9 +354,43 @@ final class HomeScreen extends FrameLayout {
             names.add(t);
         }
         addAll(i -> i.league.equals(league));
+        buildClubs("Teams", i -> i.league.equals(league), this::openTeam);
     }
 
-    private void buildClubs(String title, Predicate<Item> filter) {
+    // ---- Teamseite ----
+
+    /** Naechste Spiele, Resultate und Videos eines Teams. */
+    void openTeam(String name) {
+        team = name;
+        scroll.scrollTo(0, 0);
+        build();
+        focusRow(0, 0);
+        showPageHero();
+    }
+
+    private void closeTeam() {
+        team = null;
+        build();
+        scroll.scrollTo(0, 0);
+        tabView().requestFocus();
+        showPageHero();
+    }
+
+    private void buildTeam() {
+        String name = team;
+        TextView star = ui.pill(library.isFavorite(name) ? "★  Nicht mehr merken" : "☆  Team merken", false);
+        star.setTag("merken");
+        star.setOnClickListener(v -> { library.toggleFavorite(name); refresh(); });
+        TextView close = ui.pill("Zurück", false);
+        close.setOnClickListener(v -> closeTeam());
+        row("", false).add(star).add(close);
+        Predicate<Item> games = library.team(name);
+        addVideos("Nächste Spiele", library.streams(games));
+        addVideos("Resultate und Highlights", library.videos(Item.HIGHLIGHT, games));
+        addVideos("Ganze Spiele", library.videos(Item.REPLAY, games));
+    }
+
+    private void buildClubs(String title, Predicate<Item> filter, Consumer<String> open) {
         Row row = null;
         for (Map.Entry<String, String> club : library.clubs(filter).entrySet()) {
             if (row == null || row.count() == CLUBS_PER_ROW) {
@@ -353,13 +399,15 @@ final class HomeScreen extends FrameLayout {
             String name = club.getKey();
             View v = ui.club(name, club.getValue(), library.isFavorite(name));
             v.setTag("verein " + name);
-            v.setOnClickListener(x -> { library.toggleFavorite(name); refreshAtClub(name); });
+            v.setOnClickListener(x -> open.accept(name));
+            v.setOnLongClickListener(x -> { openTeam(name); return true; });
             row.add(v);
         }
     }
 
     /** Beim Umschalten aendert sich die Reihenfolge; der Fokus bleibt auf dem Verein. */
-    private void refreshAtClub(String name) {
+    private void toggleClub(String name) {
+        library.toggleFavorite(name);
         build();
         for (Row r : rows) {
             for (int i = 0; i < r.count(); i++) {
@@ -448,14 +496,18 @@ final class HomeScreen extends FrameLayout {
     }
 
     private void menu(Item i) {
-        String[] names = {i.home, i.away, i.league};
+        String[] names = {i.home, i.away, i.home, i.away, i.league};
         String[] labels = new String[names.length];
         for (int n = 0; n < names.length; n++) {
-            labels[n] = library.isFavorite(names[n]) ? "★  " + names[n] + " nicht mehr merken" : "☆  " + names[n] + " merken";
+            labels[n] = n < 2 ? "▶  Teamseite " + names[n] : library.isFavorite(names[n]) ? "★  " + names[n] + " nicht mehr merken" : "☆  " + names[n] + " merken";
         }
         new AlertDialog.Builder(activity)
                 .setTitle(i.isUpcoming() ? i.title() + ": " + i.date() : i.title())
-                .setItems(labels, (d, n) -> { library.toggleFavorite(names[n]); refresh(); })
+                .setItems(labels, (d, n) -> {
+                    if (n < 2) { openTeam(names[n]); return; }
+                    library.toggleFavorite(names[n]);
+                    refresh();
+                })
                 .setNegativeButton("Schliessen", null)
                 .show();
     }
@@ -476,7 +528,7 @@ final class HomeScreen extends FrameLayout {
         }
         heroTitle.setText(i.title());
         heroInfo.setText(i.league + "  ·  " + i.date() + (i.score().isEmpty() ? "" : "  ·  " + i.score()));
-        heroHint.setText(i.isUpcoming() || !i.hasStream() ? "OK: Team oder Liga merken" : "OK: abspielen    OK halten: Team oder Liga merken");
+        heroHint.setText(i.isUpcoming() || !i.hasStream() ? "OK: Teamseite oder merken" : "OK: abspielen    OK halten: Teamseite oder merken");
         removeCallbacks(loadBackdrop);
         postDelayed(loadBackdrop, 250); // beim schnellen Blaettern nicht jedes Bild laden
     }
@@ -530,7 +582,7 @@ final class HomeScreen extends FrameLayout {
         }
     }
 
-    private boolean hasSlides() { return tab.equals(START) || tab.equals(WORLD); }
+    private boolean hasSlides() { return team == null && (tab.equals(START) || tab.equals(WORLD)); }
 
     private List<Item> slides() {
         if (tab.equals(WORLD)) {
@@ -575,6 +627,14 @@ final class HomeScreen extends FrameLayout {
         heroBadge.setVisibility(GONE);
         heroLogos.removeAllViews();
         heroHint.setText("");
+        if (team != null) {
+            heroTitle.setText(team);
+            heroInfo.setText(library.record(team));
+            String logo = library.clubs(library.team(team)).get(team);
+            if (logo != null) heroTeams.addView(ui.logo(logo, 150), new LinearLayout.LayoutParams(ui.dp(150), ui.dp(150)));
+            heroTeams.setAlpha(1f);
+            return;
+        }
         switch (tab) {
             case START:
                 heroTitle.setText("Unihockey TV");
@@ -599,7 +659,7 @@ final class HomeScreen extends FrameLayout {
                 break;
             case FAVORITES:
                 heroTitle.setText("Favoriten");
-                heroInfo.setText(library.isEmpty() ? status : "Teams unten mit OK auswählen. Ihre Videos erscheinen hier und auf Start.");
+                heroInfo.setText(library.isEmpty() ? status : "Teams unten mit OK auswählen. OK halten öffnet die Teamseite.");
                 break;
             case SEARCH:
                 heroTitle.setText(query.isEmpty() ? "Suche" : query + "|");
