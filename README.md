@@ -4,7 +4,7 @@ Kiosk-App für den Chromecast mit Google TV (GZRNL): Swiss Unihockey und IFF, so
 Erst Teil 1 und 2 machen und testen. Teil 3 sperrt das Gerät.
 
 **Bedienung:** Oben die Reiter Start, Programm, Ligen, IFF, Bundesliga, Favoriten, Suche und Mehr (Webseiten, WLAN), darunter die Videos:
-laufende und kommende Livestreams, Highlights, Wiederholungen. OK spielt ab, OK halten merkt Team oder Liga.
+laufende und kommende Livestreams, Highlights, Wiederholungen. OK spielt ab, OK halten öffnet die Teamseite oder merkt Team oder Liga.
 Laufende Spiele zeigen Resultat, Spielminute und «PAUSE»; Spiele in der Pause stehen hinter den laufenden.
 Videos laufen im eigenen Player: OK = Pause, links/rechts = 10 Sekunden spulen (gedrückt halten: schneller),
 runter = andere laufende Spiele, hoch = technische Angaben (nochmals hoch: Webseite), Zurück = Übersicht. Klappt das nicht, übernimmt die Webseite.
@@ -13,6 +13,14 @@ Spielen wechseln links/rechts den Ton, OK macht das gewählte gross.
 Start und Favoriten zeigen nur L-UPL und NLB, alle anderen Ligen stehen unter Ligen und Suche.
 Der Reiter IFF zeigt die internationalen Turniere. Kennzeichen: «PASS NÖTIG» (gelb), «PASS ✓» und «GRATIS» (grün),
 «MIT PASS» = noch nicht geprüft oder nicht angemeldet. Highlights der IFF sind gratis.
+
+**Teamseite:** nächste Spiele, letzte Resultate, Highlights und ganze Spiele. Resultate gibt es nur von Spielen mit Video.
+
+**Vom Handy steuern:** «Mehr» > «Mit dem Handy bedienen» zeigt einen QR-Code. `Remote.java` liefert dazu im eigenen WLAN eine
+kleine Webseite (`app/src/main/assets/handy.html`, Port 8099). Der Zufallscode in der Adresse schützt sie; jedes Gerät behält seinen.
+
+**Meldung vor Livestreams:** `tools/kalender.js` schreibt viermal täglich `kalender/l-upl.ics` und `kalender/nlb.ics`.
+Auf dem iPhone abonnieren; «Erinnerungen entfernen» muss ausgeschaltet bleiben.
 
 **Bundesliga (Deutschland):** Der Spielplan kommt aus den Kalender-Abos des Saisonmanagers, laufende Spiele, Resultate und
 YouTube-Links von `saisonmanager.de/live` (`Bundesliga.java`, `bundesliga.js`). Die übrige Schnittstelle des Saisonmanagers

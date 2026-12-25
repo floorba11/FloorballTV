@@ -1,13 +1,9 @@
 // Liest die oeffentliche Seite saisonmanager.de/live: laufende und heutige Spiele sowie die letzten sieben Tage.
-// Ergebnis: '' solange sie laedt, sonst JSON [{ spiel, ligaNr, heim, gast, zeit, status, heimTore, gastTore, abschnitt, link }].
+// Ergebnis: '' solange keine Spiele da sind, sonst JSON [{ spiel, ligaNr, heim, gast, zeit, status, heimTore, gastTore, abschnitt, link }].
 (function () {
   function text(e) { return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }
   var entries = document.querySelectorAll('ng-component ul > li'), games = [];
-  if (!entries.length) {
-    // Leer ist die Seite nur, wenn der Hinweis dazu da ist; der steht als einziger Absatz mit grossem Abstand.
-    var note = document.querySelector('ng-component p.mt-8');
-    return note && !/lade|loading/i.test(text(note)) ? '[]' : '';
-  }
+  if (!entries.length) return ''; // laedt noch, oder es gab die ganze Woche kein Spiel
   [].forEach.call(entries, function (li) {
     var link = [].filter.call(li.querySelectorAll('a[href*="/spiel/"]'), function (a) { return a.textContent.indexOf(' – ') > 0; })[0];
     var id = link && link.getAttribute('href').match(/\/(\d+)[^\/]*\/spiel\/(\d+)/);

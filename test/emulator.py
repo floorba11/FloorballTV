@@ -162,7 +162,7 @@ def handy():
     games = json.loads(ask("/spiele")); live = [g for g in games if g["art"] == "live"]
     check("Spiele auf dem Handy", len(live) >= 2, [(g["heim"], g["marke"], g["stand"]) for g in live])
     check("GET loest nichts aus", ask("/zeigen?spiel=" + live[0]["id"]) == 404)
-    key(*["DPAD_RIGHT"] * 7, "DPAD_DOWN", wait=1); t = texts(); shot("40-handy-mehr")
+    key("DPAD_DOWN", "BACK", *["DPAD_RIGHT"] * 7, "DPAD_DOWN", wait=1); t = texts(); shot("40-handy-mehr")
     check("Kachel Handy", "Mit dem Handy bedienen" in t, t[-300:])
     row = t.split("Webseiten und Einstellungen")[-1].split(" | ")
     key(*["DPAD_RIGHT"] * max(0, row.index("Mit dem Handy bedienen") - 1), "DPAD_CENTER", wait=1); time.sleep(1); shot("41-qr"); t = texts()
@@ -228,7 +228,7 @@ def mediathek():
     key("DPAD_CENTER", wait=2); shot("5e-team"); t = texts()
     check("Teamseite", "Team merken" in t and "Nächste Spiele" in t, t[:500])
     key("DPAD_DOWN", "DPAD_DOWN", wait=2); shot("5f-team-highlights")
-    key("BACK", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_RIGHT", wait=1.5)
+    key("BACK", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_DOWN", wait=1.5)
     # Favoriten: ersten Verein waehlen
     key("BACK", "DPAD_RIGHT", wait=2); shot("5b-iff"); t = texts()
     check("IFF gekennzeichnet", "| IFF | Nokian" in t and "MIT PASS" in t, t[:400])
