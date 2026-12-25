@@ -2,6 +2,14 @@
 // und das Spiel sehen darf. MEDIUM ist die Nummer des Videos, 0 = der laufende Livestream.
 // Ergebnis als JSON: { url, live } oder { grund: 'suche' | 'login' | 'abo' | 'wartet' }.
 (function (MEDIUM) {
+  // Videos der verdeckten Seite anhalten und ausblenden: Sie wuerden sonst ueber dem richtigen Video erscheinen und Leistung brauchen.
+  [].forEach.call(document.querySelectorAll('video'), function (v) { v.pause(); });
+  if (!document.getElementById('tv-verdeckt')) {
+    var css = document.createElement('style');
+    css.id = 'tv-verdeckt';
+    css.textContent = 'video, canvas, vindral-controller { opacity: 0 !important; }';
+    document.documentElement.appendChild(css);
+  }
   function fiberKey(e) { return Object.keys(e).find(function (k) { return k.indexOf('__reactFiber$') === 0; }); }
   function result(o) { return JSON.stringify(o); }
   var el = [].find.call(document.querySelectorAll('main, main *, body > *'), fiberKey), items = [];

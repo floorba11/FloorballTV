@@ -1,7 +1,7 @@
 """Startet die App im Emulator, steuert sie wie mit der Fernbedienung und speichert Bilder in out/."""
 import base64, collections, html, io, json, os, re, subprocess, sys, time, urllib.request
 import websocket
-from PIL import Image
+from PIL import Image, ImageChops
 
 PKG = "ch.floorba11.unihockeytv"
 os.makedirs("out", exist_ok=True)
@@ -83,6 +83,16 @@ def halves():
     """Wie bright(), fuer die linke und die rechte Haelfte."""
     img = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L").resize((96, 54))
     return [round(sum(p > 60 for p in img.crop((x, 0, x + 48, 54)).getdata()) / (48 * 54), 3) for x in (0, 48)]
+
+
+def screen():
+    return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB").resize((480, 270))
+
+
+def motion():
+    """Anteil der Bildpunkte, die sich in zwei Sekunden aendern, links und rechts."""
+    a = screen(); time.sleep(2); d = ImageChops.difference(a, screen()).convert("L")
+    return [round(sum(p > 40 for p in d.crop((x, 0, x + 240, 270)).getdata()) / (240 * 270), 4) for x in (0, 240)]
 
 
 def unterschieben(spiele):
@@ -314,9 +324,11 @@ def player():
     key("DPAD_DOWN", wait=2); t = texts(); shot("24-umschalten")
     check("Leiste zeigt die laufenden Spiele", "Andere Spiele" in t and re.search(r"LIVE  3\d'", t) and "4:1" in t and "PAUSE NACH 1" in t, t[:400])
     check("Laufendes vor Pause", 0 <= t.find("Zweites –") < t.find("Pausierend –"))
+    blau = sum(all(abs(p - q) < 9 for p, q in zip(pixel, (16, 48, 80))) for pixel in screen().getdata()) / (480 * 270)
+    check("Werbung der verdeckten Seite bleibt unsichtbar", blau < 0.03, round(blau, 3))
     key("DPAD_UP", wait=1); time.sleep(12); shot("25-nebeneinander"); b = halves()
     check("Zwei Videos nebeneinander", min(b) > 0.35, b)
-    x = halves(); time.sleep(2); check("Beide Videos laufen", b != x, (b, x))
+    c = motion(); check("Beide Videos laufen", min(c) > 0.002, c)
     key("DPAD_RIGHT", wait=1.5); t = texts(); shot("26-ton-rechts"); check("Ton wechseln", re.search(r"🔊 Zweites", t), t[:200])
     key("DPAD_CENTER", wait=3); t = texts(); shot("27-gross"); b = bright()
     check("Gewaehltes Spiel gross", "Zweites" in t and "Heim-Gast" not in t and b > 0.5, (b, t[:200]))

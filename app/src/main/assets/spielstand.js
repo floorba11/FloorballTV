@@ -1,6 +1,14 @@
 // Liest Resultat, Spieluhr und Paesse aus den React-Daten einer Spielseite. SPIEL ist die Nummer des Spiels.
 // paesse: Nummer des Videos (0 = Livestream) zu 'gratis', 'da' (gekauft) oder 'noetig'; leer, wenn nicht angemeldet.
 (function (SPIEL) {
+  // Videos der verdeckten Seite anhalten und ausblenden: Sie wuerden sonst ueber dem richtigen Video erscheinen und Leistung brauchen.
+  [].forEach.call(document.querySelectorAll('video'), function (v) { v.pause(); });
+  if (!document.getElementById('tv-verdeckt')) {
+    var css = document.createElement('style');
+    css.id = 'tv-verdeckt';
+    css.textContent = 'video, canvas, vindral-controller { opacity: 0 !important; }';
+    document.documentElement.appendChild(css);
+  }
   function fiberKey(e) { return Object.keys(e).find(function (k) { return k.indexOf('__reactFiber$') === 0; }); }
   var el = [].find.call(document.querySelectorAll('main, main *'), fiberKey);
   if (!el) return '';
