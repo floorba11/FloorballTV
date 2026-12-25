@@ -12,6 +12,7 @@ import org.json.JSONObject;
 final class YoutubePane extends Pane {
     /** So muss sich eine App laut YouTube beim eingebetteten Player ausweisen. */
     private static final String ORIGIN = "https://ch.floorba11.unihockeytv";
+    private static final String API = "https://www.youtube.com/iframe_api";
     private static final long POLL_MS = 500, LOOKUP_MS = 30_000, START_MS = 40_000;
     private static final int ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3;
     /** Link zum Stream auf der Spielseite des Saisonmanagers. */
@@ -69,7 +70,8 @@ final class YoutubePane extends Pane {
         deadline = System.currentTimeMillis() + START_MS;
         web = openWeb(new Client());
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        web.loadDataWithBaseURL(ORIGIN + "/", Assets.read(activity, "youtube.html").replace("%VIDEO%", video), "text/html", "utf-8", null);
+        web.loadDataWithBaseURL(ORIGIN + "/", Assets.read(activity, "youtube.html").replace("%VIDEO%", video)
+                .replace("%API%", clip.getString("api", API)), "text/html", "utf-8", null);
         setSound(sound);
         postDelayed(poll, POLL_MS);
     }

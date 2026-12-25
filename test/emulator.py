@@ -105,7 +105,7 @@ def bundesliga():
     adb("logcat", "-c")
     sh(f"am start -n {PKG}/.MainActivity")
     log = ""
-    for _ in range(50):
+    for _ in range(85): # kommt erst nach den Seiten von Swiss Unihockey und IFF
         time.sleep(4)
         log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
         if "Bundesliga: " in log: break
@@ -119,17 +119,28 @@ def bundesliga():
     vod = [i for i in media if i["art"] == "wiederholung"]
     print("INFO: Aufzeichnungen", [(i["liga"], i["heim"], i["gast"], i["heimTore"], i["gastTore"], i["link"], time.strftime("%d.%m. %H:%M", time.localtime(i["zeit"] / 1000))) for i in vod][:4], flush=True)
     check("Heute live gelesen", "Bundesliga: " in log)
-    key(*["DPAD_RIGHT"] * 4, wait=1); time.sleep(3); shot("30-bundesliga"); t = texts()
+    time.sleep(3); key("DPAD_DOWN", "BACK", *["DPAD_RIGHT"] * 4, wait=1); time.sleep(3); shot("30-bundesliga"); t = texts()
     check("Reiter Bundesliga", "DE" in t and "gratis auf YouTube" in t, t[:300])
     key("DPAD_DOWN", "DPAD_DOWN", wait=2); time.sleep(2); shot("31-aufzeichnungen")
+    # YouTube sperrt die Server von GitHub oft («Ich bin kein Roboter»), darum nur ein Hinweis statt eines Fehlers.
+    # Das zweite Video ist das Beispiel aus der Anleitung von YouTube: Scheitert auch das, liegt es am Server.
+    for name, link in (("Spiel", vod[0]["link"] if vod else "https://www.youtube.com/watch?v=-lnnhHgtkQU"), ("Beispiel", "https://www.youtube.com/watch?v=M7lc1UVf-VE")):
+        adb("logcat", "-c")
+        sh(f"am start -n {PKG}/.VideoActivity --ez youtube true --es link '{link}' --es url https://saisonmanager.de/live --es title YouTube-Test")
+        time.sleep(20); shot("32-youtube-" + name)
+        log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
+        print("INFO: YouTube", name, [l.split("UnihockeyTV: ")[-1] for l in log.splitlines() if "UnihockeyTV" in l][-5:], flush=True)
+        key("BACK", wait=2)
+    # Ablauf mit nachgebautem YouTube-Player
     adb("logcat", "-c")
-    link = vod[0]["link"] if vod else "https://www.youtube.com/watch?v=-lnnhHgtkQU"
-    sh(f"am start -n {PKG}/.VideoActivity --ez youtube true --es link '{link}' --es url https://saisonmanager.de/live --es title YouTube-Test")
-    time.sleep(25); shot("32-youtube")
+    sh(f"am start -n {PKG}/.VideoActivity --ez youtube true --es link 'https://www.youtube.com/watch?v=TESTVIDEO01' --es api http://localhost:8000/youtube.js --es title YouTube-Test")
+    time.sleep(12); shot("34-youtube-nachbau"); b = bright()
     log = adb("logcat", "-d", "-s", "UnihockeyTV").decode(errors="replace")
-    print("INFO: YouTube", [l.split("UnihockeyTV: ")[-1] for l in log.splitlines() if "UnihockeyTV" in l][-5:], flush=True)
-    check("YouTube spielt", "Erstes Bild: YouTube" in log)
-    key("DPAD_CENTER", wait=2); shot("33-youtube-pause")
+    check("YouTube-Ablauf", "Erstes Bild: YouTube" in log and b > 0.5, b)
+    zeit = "[player.getPlayerState(), Math.round(player.getCurrentTime()), player.isMuted()]"
+    key("DPAD_CENTER", wait=1); a = js(zeit, "unihockeytv"); check("YouTube anhalten", a[0] == 2, a)
+    key("DPAD_RIGHT", wait=1); c = js(zeit, "unihockeytv"); check("YouTube spulen", c[1] - a[1] == 10 and not c[2], (a, c))
+    key("BACK", wait=1)
 
 
 def mediathek():
