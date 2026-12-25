@@ -1,0 +1,30 @@
+name: Livestream-Kalender
+# Schreibt kalender/*.ics neu. Das Handy hat den Kalender abonniert und meldet sich vor jedem Livestream.
+on:
+  schedule:
+    - cron: "37 3,9,15,21 * * *"
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [tools/kalender.js, .github/workflows/kalender.yml, app/src/main/assets/medien.js]
+permissions:
+  contents: write # Kalender speichern
+  actions: write # GitHub schaltet Zeitplaene nach 60 ruhigen Tagen ab; einmal einschalten verlaengert die Frist
+jobs:
+  schreiben:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium-headless-shell
+      - run: node tools/kalender.js
+      - run: git add kalender && git diff --cached --stat && head -30 kalender/*.ics
+      - if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/kalender.yml/enable"
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Livestream-Kalender aktualisiert"
+          git pull --rebase && git push

@@ -6,11 +6,16 @@ import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -54,7 +59,8 @@ public class MainActivity extends Activity implements Feed.Listener {
         Images.keepOnDisk(this);
         library = Library.get(this);
         if (!setTournaments(getPreferences(MODE_PRIVATE).getString("turniere", ""))) setTournaments(Assets.read(this, "turniere.json"));
-        home = new HomeScreen(this, library, i -> startActivity(new Intent(this, VideoActivity.class).putExtras(i.clip())));
+        Remote.start(this);
+        home = new HomeScreen(this, library, this::showPhone, i -> startActivity(new Intent(this, VideoActivity.class).putExtras(i.clip())));
         bundesliga = Bundesliga.stored(this);
         FrameLayout holder = new FrameLayout(this);
         holder.addView(home);
@@ -196,6 +202,7 @@ public class MainActivity extends Activity implements Feed.Listener {
             return false;
         }
         if (tiles.isEmpty()) return false;
+        tiles.put("Mit dem Handy bedienen", this::showPhone);
         tiles.put("WLAN", this::openWifi);
         if (isKiosk()) tiles.put("Kiosk beenden", this::askExit);
         home.setMoreTiles(tiles);
@@ -223,6 +230,30 @@ public class MainActivity extends Activity implements Feed.Listener {
         } catch (RuntimeException e) {
             Toast.makeText(this, "WLAN-Einstellungen nicht gefunden", Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** QR-Code fuer die Bedienung vom Handy. */
+    private void showPhone() {
+        String address = Remote.address();
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Mit dem Handy bedienen").setPositiveButton("Schliessen", null);
+        if (address == null) {
+            dialog.setMessage("Der Fernseher ist nicht mit dem WLAN verbunden.").show();
+            return;
+        }
+        Ui ui = new Ui(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), 0);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView code = new ImageView(this);
+        code.setImageBitmap(Remote.qrCode(address, ui.dp(190)));
+        box.addView(code, new LinearLayout.LayoutParams(ui.dp(190), ui.dp(190)));
+        TextView text = ui.text("", 15, Color.WHITE, false);
+        text.setSingleLine(false);
+        text.setText("1. Handy mit dem gleichen WLAN verbinden\n\n2. Kamera öffnen und den Code scannen\n\n"
+                + "3. Seite öffnen, Spiel wählen, fertig\n\n" + address);
+        text.setPadding(ui.dp(24), 0, 0, 0);
+        box.addView(text, new LinearLayout.LayoutParams(ui.dp(300), Ui.WRAP));
+        dialog.setView(box).show();
     }
 
     private void askExit() {

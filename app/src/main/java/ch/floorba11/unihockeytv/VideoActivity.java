@@ -14,6 +14,10 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -146,6 +150,32 @@ public class VideoActivity extends Activity implements Pane.Host {
         closeGames();
         selected = 0;
         add(i.clip());
+    }
+
+    // ---- Bedienung vom Handy (Remote) ----
+
+    void fromPhone(Item i, boolean beside) {
+        for (Pane p : panes) if (p.text("key").equals(i.key())) return; // laeuft schon
+        if (beside && !isSplit()) addBeside(i);
+        else switchTo(i);
+    }
+
+    void fromPhone(String command) {
+        closeGames();
+        switch (command) {
+            case "pause": togglePause(); break;
+            case "zurueck": seek(-10); break;
+            case "vor": seek(10); break;
+            case "ton": if (isSplit()) select(1 - selected); break;
+            case "gross": if (isSplit()) enlarge(); break;
+            default:
+        }
+    }
+
+    void describe(JSONObject o) throws JSONException {
+        JSONArray titles = new JSONArray();
+        for (Pane p : panes) titles.put(p.text("title"));
+        o.put("titel", titles).put("ton", selected).put("laeuft", pane().isPlaying()).put("live", pane().isLive());
     }
 
     // ---- Meldungen der Videos ----

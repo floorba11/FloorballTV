@@ -143,6 +143,40 @@ def bundesliga():
     key("BACK", wait=1)
 
 
+def handy():
+    """Bedienung vom Handy: Seite, Schutz durch den Code, Spiel starten, daneben zeigen, beenden."""
+    now = int(time.time() * 1000)
+    unterschieben([laufend(1, "Laufend", 34, True, now), laufend(2, "Zweites", 12, True, now)])
+    sh(f"am start -n {PKG}/.MainActivity"); time.sleep(12)
+    code = re.search(r'name="handyCode">(\w+)<', sh(f"run-as {PKG} cat shared_prefs/MainActivity.xml"))[1]
+    adb("forward", "tcp:8099", "tcp:8099")
+
+    def ask(path, method="GET", secret=code):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8099/{secret}{path}", method=method), timeout=10) as r:
+                return r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code
+    check("Handy-Seite", "Auf dem Fernseher zeigen" in ask(""))
+    check("Falscher Code wird abgewiesen", ask("/spiele", secret="falsch") == 404 and ask("/zeigen", "POST", "falsch") == 404)
+    games = json.loads(ask("/spiele")); live = [g for g in games if g["art"] == "live"]
+    check("Spiele auf dem Handy", len(live) >= 2, [(g["heim"], g["marke"], g["stand"]) for g in live])
+    check("GET loest nichts aus", ask("/zeigen?spiel=" + live[0]["id"]) == 404)
+    key(*["DPAD_RIGHT"] * 7, "DPAD_DOWN", wait=1); t = texts(); shot("40-handy-mehr")
+    check("Kachel Handy", "Mit dem Handy bedienen" in t, t[-300:])
+    row = t.split("Webseiten und Einstellungen")[-1].split(" | ")
+    key(*["DPAD_RIGHT"] * max(0, row.index("Mit dem Handy bedienen") - 1), "DPAD_CENTER", wait=1); time.sleep(1); shot("41-qr"); t = texts()
+    check("Adresse und QR-Code", code in t, t[:400])
+    key("BACK")
+    ask("/zeigen?spiel=" + live[0]["id"], "POST"); time.sleep(14); shot("42-vom-handy")
+    now = json.loads(ask("/jetzt")); check("Spiel vom Handy gestartet", len(now.get("titel", [])) == 1 and now["laeuft"], now)
+    ask("/pause", "POST"); time.sleep(1); now = json.loads(ask("/jetzt")); check("Pause vom Handy", now["laeuft"] is False, now)
+    ask("/pause", "POST"); ask("/daneben?spiel=" + live[1]["id"], "POST"); time.sleep(12); shot("43-daneben")
+    now = json.loads(ask("/jetzt")); check("Zweites Spiel daneben", len(now.get("titel", [])) == 2, now)
+    before = now.get("ton"); ask("/ton", "POST"); time.sleep(1); now = json.loads(ask("/jetzt")); check("Ton vom Handy", now.get("ton") != before, now)
+    ask("/schliessen", "POST"); time.sleep(2); now = json.loads(ask("/jetzt")); check("Beenden vom Handy", now["da"] and not now["video"], now)
+
+
 def mediathek():
     """Startbildschirm mit der echten Mediathek, Reiter, Favoriten, Suche."""
     # Startbildschirm mit der echten Mediathek
@@ -327,7 +361,7 @@ def webseite():
     key("BACK"); time.sleep(1)
     check("Zurueck verlaesst das Video", ".WebActivity" not in sh("dumpsys activity activities | grep -i resumedactivity"))
 
-TEILE = {"bundesliga": bundesliga, "mediathek": mediathek, "livescore": livescore, "player": player, "webseite": webseite}
+TEILE = {"bundesliga": bundesliga, "handy": handy, "mediathek": mediathek, "livescore": livescore, "player": player, "webseite": webseite}
 failed = []
 sh("wm size 1920x1080"); sh("wm density 320")
 sh("settings put system accelerometer_rotation 0")

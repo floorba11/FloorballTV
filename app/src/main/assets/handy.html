@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'">
+<title>Unihockey TV</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #0a0b0e; color: #fff; font: 16px/1.35 -apple-system, system-ui, sans-serif;
+    padding: env(safe-area-inset-top) 16px calc(150px + env(safe-area-inset-bottom)); }
+  header { position: sticky; top: 0; background: #0a0b0e; padding: 14px 0 10px; z-index: 1; }
+  h1 { margin: 0 0 10px; font-size: 20px; letter-spacing: .04em; } h1 b { color: #e5262c; }
+  input { width: 100%; padding: 13px 16px; border: 0; border-radius: 12px; background: #1d2029; color: #fff; font-size: 17px; }
+  h2 { font-size: 17px; margin: 22px 0 8px; }
+  .spiel { background: #15171e; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .team { display: flex; align-items: center; gap: 10px; font-weight: 600; margin: 3px 0; }
+  .team img { width: 26px; height: 26px; object-fit: contain; background: #eef0f4; border-radius: 50%; padding: 3px; }
+  .info { color: #a9afbd; font-size: 14px; margin: 6px 0 0; }
+  .marke { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #2b2f3b; color: #fff; margin: 0 6px 6px 0; }
+  .marke.live { background: #c81e24; } .marke.pass { color: #ffc940; }
+  button, .knopf { font: inherit; font-weight: 600; color: #fff; border: 0; border-radius: 11px; padding: 12px 14px; background: #2b2f3b; min-height: 46px; }
+  button:active { opacity: .6; } button.los { background: #c81e24; }
+  .knopf { flex: 1; text-align: center; text-decoration: none; }
+  .knoepfe { display: flex; gap: 8px; margin-top: 10px; } .knoepfe button { flex: 1; }
+  #jetzt { position: fixed; left: 0; right: 0; bottom: 0; background: #1d2029; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 24px #000a; }
+  #titel { font-weight: 600; margin-bottom: 8px; } #jetzt .knoepfe { margin: 0; } #jetzt button { padding: 10px 4px; font-size: 15px; }
+  .leer { color: #a9afbd; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>UNIHOCKEY <b>TV</b></h1><input id="suche" type="search" placeholder="Team oder Liga suchen" autocomplete="off" autocorrect="off"></header>
+<main id="liste"><p class="leer">Spiele werden geladen …</p></main>
+<footer><h2>Meldung, wenn ein Livestream beginnt</h2>
+<p class="info">Kalender abonnieren, dann meldet sich dein Handy 5 Minuten vor jedem Livestream.</p>
+<div class="knoepfe"><a class="knopf" href="webcal://raw.githubusercontent.com/floorba11/FloorballTV/main/kalender/l-upl.ics">L-UPL abonnieren</a>
+<a class="knopf" href="webcal://raw.githubusercontent.com/floorba11/FloorballTV/main/kalender/nlb.ics">NLB abonnieren</a></div></footer>
+<section id="jetzt"><div id="titel"></div><div class="knoepfe" id="tasten"></div></section>
+<script>
+const base = location.pathname.replace(/\/$/, ''), $ = id => document.getElementById(id);
+const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+let games = [], status = {}, note = '', noteUntil = 0, shown = '';
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function button(text, action, cls) { const b = el('button', cls, text); b.onclick = action; return b; }
+
+async function ask(path, method = 'GET') {
+  const r = await fetch(base + '/' + path, { method, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function say(text) { note = text; noteUntil = Date.now() + 5000; bar(); }
+
+async function send(command, game) {
+  if (game && game.passFehlt && !confirm('Für dieses Spiel brauchst du einen Pass der IFF. Schon gekauft?')) return;
+  if (game && game.pause && !confirm('Dieses Spiel hat gerade Pause. Trotzdem schauen?')) return;
+  try {
+    const a = await ask(command + (game ? '?spiel=' + encodeURIComponent(game.id) : ''), 'POST');
+    if (a.fehler) say(a.fehler); else if (game) say('Wird auf dem Fernseher gestartet …');
+  } catch (e) { say('Der Fernseher antwortet nicht.'); }
+  setTimeout(now, 700);
+}
+
+function card(g) {
+  const c = el('article', 'spiel'), live = g.art === 'live';
+  c.append(el('span', 'marke' + (live ? ' live' : ''), g.marke));
+  if (g.pass) c.append(el('span', 'marke pass', g.pass));
+  for (const side of ['heim', 'gast']) {
+    const t = el('div', 'team'), url = g[side + 'Logo'];
+    if (url) { const i = el('img'); i.src = url; i.alt = ''; i.loading = 'lazy'; t.append(i); }
+    t.append(el('span', '', g[side]));
+    c.append(t);
+  }
+  c.append(el('p', 'info', [g.liga, g.wann, g.stand].filter(Boolean).join('  ·  ')));
+  if (!g.offen) return c;
+  const k = el('div', 'knoepfe');
+  k.append(button((status.titel || []).length ? 'Umschalten' : 'Auf dem Fernseher zeigen', () => send('zeigen', g), 'los'));
+  if ((status.titel || []).length === 1) k.append(button('Daneben', () => send('daneben', g)));
+  c.append(k);
+  return c;
+}
+
+function list() {
+  const words = plain($('suche').value).split(/\s+/).filter(Boolean);
+  const hit = games.filter(g => words.length ? words.every(w => plain(g.heim + ' ' + g.gast + ' ' + g.liga).includes(w)) : g.wichtig);
+  const main = $('liste');
+  main.replaceChildren();
+  for (const [title, kind] of [['Läuft jetzt', 'live'], ['Highlights', 'highlight'], ['Demnächst', 'geplant'], ['Ganze Spiele', 'wiederholung']]) {
+    const some = hit.filter(g => g.art === kind).slice(0, words.length ? 40 : 15);
+    if (some.length) main.append(el('h2', '', title), ...some.map(card));
+  }
+  if (!main.children.length) main.append(el('p', 'leer', games.length ? 'Nichts gefunden.' : 'Der Fernseher lädt die Spiele noch …'));
+}
+
+function bar() {
+  const t = status.titel || [], k = $('tasten');
+  $('titel').textContent = Date.now() < noteUntil ? note : !status.da ? 'Unihockey TV ist auf dem Fernseher nicht offen.'
+    : t.length === 2 ? '🔊 ' + t[status.ton] : t[0] || (status.video ? 'Webseite offen' : 'Wähle ein Spiel für den Fernseher.');
+  k.hidden = !status.video;
+  k.replaceChildren(...t.length === 2 ? [button('Ton wechseln', () => send('ton')), button('Nur dieses', () => send('gross'))]
+    : t.length ? [button('−10 s', () => send('zurueck')), button(status.laeuft ? 'Pause' : 'Weiter', () => send('pause')), button('+10 s', () => send('vor'))] : [],
+    button('Beenden', () => send('schliessen')));
+}
+
+async function now() {
+  try { status = await ask('jetzt'); } catch (e) { status = { da: false }; }
+  bar();
+  const split = String((status.titel || []).length);
+  if (split !== shown) { shown = split; list(); }
+}
+
+async function load() { try { games = await ask('spiele'); list(); } catch (e) { say('Der Fernseher antwortet nicht. Ist er eingeschaltet und im gleichen WLAN?'); } }
+
+$('suche').oninput = list;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); now(); } });
+setInterval(() => { if (!document.hidden) now(); }, 3000);
+setInterval(() => { if (!document.hidden && !$('suche').value) load(); }, 30000);
+load(); now();
+</script>
+</body>
+</html>

@@ -110,6 +110,8 @@ final class Library {
 
     private static boolean important(Item i) { return i.isTop() || i.iff || i.german; }
 
+    Item find(String key) { return items.get(key); }
+
     boolean isEmpty() { return items.isEmpty(); }
 
     /** Laufende Spiele mit Stream, dann solche in der Pause, dann ohne Stream, dann die kommenden. */

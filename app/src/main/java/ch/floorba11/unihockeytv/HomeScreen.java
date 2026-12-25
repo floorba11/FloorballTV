@@ -47,11 +47,13 @@ final class HomeScreen extends FrameLayout {
     private final List<Row> rows = new ArrayList<>();
     private final List<View> moreTiles = new ArrayList<>();
     private final Runnable loadBackdrop = this::loadBackdrop, nextSlide = this::nextSlide;
+    private final Runnable phone;
     private int slide;
     private String tab = START, league, team, query = "", status = "Videos werden geladen …";
     private Item hero;
 
-    HomeScreen(Activity a, Library library, Consumer<Item> play) {
+    HomeScreen(Activity a, Library library, Runnable phone, Consumer<Item> play) {
+        this.phone = phone;
         super(a);
         activity = a;
         this.library = library;
@@ -422,7 +424,13 @@ final class HomeScreen extends FrameLayout {
             for (char ch : line.toCharArray()) addKey(r, String.valueOf(ch), 40, () -> query += ch);
             if (line == KEYS[0]) addKey(r, "⌫", 60, () -> query = query.isEmpty() ? "" : query.substring(0, query.length() - 1));
             if (line == KEYS[1]) addKey(r, "Leer", 60, () -> query += " ");
-            if (line == KEYS[2]) addKey(r, "Neu", 60, () -> query = "");
+            if (line == KEYS[2]) {
+                addKey(r, "Neu", 60, () -> query = "");
+                View v = ui.key("Mit dem Handy suchen", 170);
+                v.setTag("taste Handy");
+                v.setOnClickListener(x -> phone.run());
+                r.add(v);
+            }
         }
     }
 
