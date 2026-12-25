@@ -252,8 +252,8 @@ public class MainActivity extends Activity implements Feed.Listener {
         text.setText("1. Handy mit dem gleichen WLAN verbinden\n\n2. Kamera öffnen und den Code scannen\n\n"
                 + "3. Seite öffnen, Spiel wählen, fertig\n\n" + address);
         text.setPadding(ui.dp(24), 0, 0, 0);
-        box.addView(text, new LinearLayout.LayoutParams(ui.dp(300), Ui.WRAP));
-        dialog.setView(box).show();
+        box.addView(text, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        dialog.setView(box).show().getWindow().setLayout(ui.dp(640), Ui.WRAP);
     }
 
     private void askExit() {
